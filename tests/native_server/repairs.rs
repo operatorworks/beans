@@ -129,8 +129,30 @@ fn http_request_body_query_keeps_native_trimmed_search_matches() {
 #[test]
 fn http_local_markdown_images_decode_once_and_fetch_indexed_space_paths() {
     let f = Fixture::new();
-    f.write("projects/p/docs/space-images.md","# Images\n\n![Encoded](my%20image.png)\n\n![Angle](<my image.png>)\n\n![Traversal](%2e%2e/my%20image.png)\n\n![Double](my%2520image.png)\n\n![Separator](docs%2fmy%20image.png)\n\n![Scheme](javascript%3aalert)\n");
+    f.write("projects/p/docs/space-images.md","# Images\n\n[heading](#topic)\n\n![Encoded](my%20image.png \"Tool & tip\")\n\n![Angle](<my image.png>)\n\n![Traversal](%2e%2e/my%20image.png)\n\n![Double](my%2520image.png)\n\n![Separator](docs%2fmy%20image.png)\n\n![Scheme](javascript%3aalert)\n");
+    f.write(
+        "projects/p/docs/views.md",
+        "![part](diagram.svg#detail) and ![[diagram.svg#detail]]\n\n![Nearest](docs/collision.png)",
+    );
+    f.write("projects/p/docs/diagram.svg", "<svg/>");
+    f.write("docs/collision.png", "global");
+    f.write("projects/p/docs/docs/collision.png", "nearby");
     let server = Server::new(&f);
+    let views = server.ok("/api/docs/projects/p/docs/views");
+    assert!(
+        views["html"]
+            .as_str()
+            .unwrap()
+            .contains("data-bn-src=\"/api/assets/projects/p/docs/docs/collision.png\"")
+    );
+    assert_eq!(
+        views["html"]
+            .as_str()
+            .unwrap()
+            .matches("data-bn-src=\"/api/assets/projects/p/docs/diagram.svg#detail\"")
+            .count(),
+        2
+    );
     let page = server.ok("/api/docs/projects/p/docs/space-images");
     let html = page["html"].as_str().unwrap();
     assert_eq!(
@@ -139,6 +161,8 @@ fn http_local_markdown_images_decode_once_and_fetch_indexed_space_paths() {
         2,
         "{html}"
     );
+    assert!(html.contains("href=\"#topic\""));
+    assert!(html.contains("title=\"Tool &amp; tip\""));
     for tag in html.split("<img ").skip(1) {
         let (attributes, _) = tag.split_once('>').unwrap();
         let destination = attributes

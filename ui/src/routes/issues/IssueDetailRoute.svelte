@@ -318,7 +318,7 @@
       <h3>Description</h3>
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div use:images class="rendered" onclick={(event) => handleRenderedContentClick(event, navigate)}>{@html issue.html}</div>
+      <div use:images={reloadKey} class="rendered" onclick={(event) => handleRenderedContentClick(event, navigate)}>{@html issue.html}</div>
     </div>
 
     <IssuePrompts prompts={issue.prompts ?? []} {navigate} />

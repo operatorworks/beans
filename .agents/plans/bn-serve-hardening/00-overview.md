@@ -1,8 +1,8 @@
 # Harden bn serve
 
-Status: Ready
+Status: Implemented on the feature branch
 
-Implementation has not occurred. This P0 changes the local HTTP and browser contracts. The existing listener lets a request reach Git with the serving process's rights. Reject it before body extraction, SSE subscription, index access or write dispatch. Keep the CLI's Git transaction and stored hub format intact.
+This P0 changes the local HTTP and browser contracts. The existing listener lets a request reach Git with the serving process's rights. Reject it before body extraction, SSE subscription, index access or write dispatch. Keep the CLI's Git transaction and stored hub format intact.
 
 ## Application context
 
@@ -37,4 +37,4 @@ Go only when requests rejected by each gate invoke zero writes, the hardened scr
 
 Opus, Sol and Grok completed independent proposals and fresh constructive refinements. Reviewed packet SHA-256: `74275d5840e3abebd2ed11667625d91061b5c3244118b5880f2036e0acc7e4d8`. Later local edits clarify the writer seam, readiness, credential-file cleanup, path handling and single-factor denials. [Refinement dispositions](research/refinement/dispositions.md)
 
-The runnable baseline replay requested for the vulnerable binary is outside this defensive plan. The fixed-build regression includes all three historical request classes and a positive Git control. Product implementation and runtime verification are pending.
+The runnable baseline replay requested for the vulnerable binary is outside this defensive plan. The fixed-build regression includes all three historical request classes and a positive Git control. See the [implementation results](implementation-results.md) and [review dispositions](gauntlet-summary.md).

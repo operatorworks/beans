@@ -160,7 +160,7 @@
           <p class="muted">{doc.path} · {doc.project}</p>
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div use:images class="rendered" onclick={(event) => handleRenderedContentClick(event, navigate)}>{@html doc.html}</div>
+          <div use:images={reloadKey} class="rendered" onclick={(event) => handleRenderedContentClick(event, navigate)}>{@html doc.html}</div>
 
           {#if doc.backlinks.length > 0}
             <div class="detail-section">

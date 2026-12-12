@@ -2,12 +2,7 @@
 # Fixed-build acceptance test. Build first, then isolate every runtime input.
 set -eu
 cd "$(dirname "$0")/.."
-cargo build --locked --quiet
-case ${CARGO_TARGET_DIR:-target} in
-  /*) binary=${CARGO_TARGET_DIR}/debug/bn ;;
-  *) binary=$PWD/${CARGO_TARGET_DIR:-target}/debug/bn ;;
-esac
-exec python3 -IS - "$binary" <<'PY'
+exec python3 -IS - <<'PY'
 import http.client
 import json
 import os
@@ -18,6 +13,12 @@ import subprocess
 import sys
 import tempfile
 import time
+
+build = subprocess.run(["cargo", "build", "--locked", "--bin", "bn", "--message-format=json-render-diagnostics"],
+                       stdout=subprocess.PIPE, text=True, check=True)
+artifacts = (json.loads(line) for line in build.stdout.splitlines())
+[binary] = [row["executable"] for row in artifacts if row.get("reason") == "compiler-artifact"
+            and row["target"]["name"] == "bn" and row.get("executable")]
 
 def interrupted(signum, frame):
     raise SystemExit(128 + signum)
@@ -59,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
     launch = root / "launch"
     log = root / "startup"
     with log.open("wb") as diagnostics:
-        server = subprocess.Popen([sys.argv[1], "--hub", hub, "--project", "demo", "serve",
+        server = subprocess.Popen([binary, "--hub", hub, "--project", "demo", "serve",
                                    "--port", "0", "--launch-url-file", launch], cwd=root, env=env,
                                   stdout=subprocess.DEVNULL, stderr=diagnostics)
     try:

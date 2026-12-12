@@ -14,7 +14,7 @@ use crate::{
 use axum::{
     Router,
     body::{Bytes, HttpBody},
-    extract::State,
+    extract::{FromRequest, Request, State},
     http::{Method, Uri},
     response::{
         IntoResponse, Response,
@@ -88,8 +88,14 @@ async fn handle(
     method: Method,
     uri: Uri,
     axum::Extension(path): axum::Extension<String>,
-    body: Result<Bytes, axum::extract::rejection::BytesRejection>,
+    request: Request,
 ) -> Response {
+    let mut shutdown = app.shutdown.subscribe();
+    let body = tokio::select! {
+        biased;
+        _ = shutdown.wait_for(|stopped|*stopped) => return api::error(503,"shutting_down","server shutting down"),
+        body = Bytes::from_request(request,&app) => body,
+    };
     let body = match body {
         Ok(body) => body,
         Err(e) => return api::error(e.status().as_u16(), "invalid_body", &e.to_string()),
@@ -210,6 +216,13 @@ pub fn run(
     output: Option<&std::path::Path>,
 ) -> Result<(), Error> {
     let address = admission::bind_address(host, port)?;
+    if output.is_some()
+        && hub.git(&["rev-parse", "--is-inside-work-tree", "--show-prefix"])? != "true"
+    {
+        return Err(Error::new(
+            "the hub must be the Git worktree root for launch-file delivery".into(),
+        ));
+    }
     let app = App::new(hub, project)?;
     tokio::runtime::Runtime::new()
         .map_err(|e| Error::new(e.to_string()))?
@@ -228,7 +241,7 @@ pub fn run(
                 use tokio::signal::unix::{SignalKind, signal};
                 let mut term = signal(SignalKind::terminate())?;
                 let mut interrupt = signal(SignalKind::interrupt())?;
-                let _file = launch::deliver(output, &policy.launch_url())?;
+                let _file = launch::deliver(output, &policy.launch_url(), &app.hub.dir)?;
                 writeln!(std::io::stderr().lock(), "Serving http://{address}")?;
                 let shutdown_app = app.clone();
                 axum::serve(listener, router(app.clone(), policy))

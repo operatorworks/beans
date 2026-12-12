@@ -22,7 +22,9 @@ comrak::create_formatter!(NativeFormatter<RenderState>, {
             return comrak::html::format_node_default(context, node, entering);
         }
         if entering {
-            write!(context, "<img data-bn-src=\"{}\" alt=\"{}\" />", escape(&link.url), escape(&node.collect_text()))?;
+            write!(context, "<img data-bn-src=\"{}\" alt=\"{}\"", escape(&link.url), escape(&node.collect_text()))?;
+            if !link.title.is_empty() {write!(context," title=\"{}\"",escape(&link.title))?;}
+            context.write_str(" />")?;
         }
         return Ok(comrak::html::ChildRendering::Skip);
     },
@@ -108,12 +110,25 @@ fn href(note: &Note) -> String {
         ),
     }
 }
-fn asset(index: &Index, path: &str, target: &str) -> Option<String> {
+fn asset_url(asset: &str, fragment: &str) -> String {
+    let mut url = format!("/api/assets/{}", encode(asset));
+    if !fragment.is_empty() {
+        url.push('#');
+        url.push_str(fragment);
+    }
+    url
+}
+fn asset(index: &Index, path: &str, target: &str, markdown: bool) -> Option<String> {
     let relative = path
         .rsplit_once('/')
         .map(|(p, _)| format!("{p}/{target}"))
         .unwrap_or_default();
-    [target.to_owned(), relative]
+    let candidates = if markdown {
+        [relative, target.to_owned()]
+    } else {
+        [target.to_owned(), relative]
+    };
+    candidates
         .into_iter()
         .find(|a| index.assets.contains(a.as_bytes()))
         .or_else(|| {
@@ -161,10 +176,11 @@ fn render_inner(source: &str, index: &Index, path: &str, embeds: bool) -> Render
                 }
             }
             NodeValue::Image(link) if !link.url.contains(':') && !link.url.starts_with('/') => {
-                if let Some(target) = local_destination(&link.url)
-                    && let Some(asset) = asset(index, path, &target)
+                let (destination, fragment) = link.url.split_once('#').unwrap_or((&link.url, ""));
+                if let Some(target) = local_destination(destination)
+                    && let Some(asset) = asset(index, path, &target, true)
                 {
-                    link.url = format!("/api/assets/{}", encode(&asset));
+                    link.url = asset_url(&asset, fragment);
                 }
             }
             _ => (),
@@ -433,11 +449,11 @@ fn expand_embeds<'a>(
             let url = note
                 .map(href)
                 .unwrap_or_else(|| format!("/wiki/new?title={}", encode(target)));
-            let (html, block) = if let Some(asset) = asset(index, path, target) {
+            let (html, block) = if let Some(asset) = asset(index, path, target, false) {
                 (
                     format!(
-                        "<img class=\"embed\" data-bn-src=\"/api/assets/{}\" alt=\"{}\" />",
-                        encode(&asset),
+                        "<img class=\"embed\" data-bn-src=\"{}\" alt=\"{}\" />",
+                        escape(&asset_url(&asset, fragment)),
                         escape(label)
                     ),
                     false,

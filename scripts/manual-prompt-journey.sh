@@ -132,7 +132,7 @@ PY
 env -u BEANS_HUB -u BN_CONFIG BEANS_HOME="$COORD_HOME" BEANS_PROJECT="$PROJECT" BN_ACTOR=coordinator \
   "$BIN" serve --host 127.0.0.1 --port 0 --launch-url-file "$TMP/launch" >"$TMP/server.log" 2>&1 &
 SERVER_PID=$!
-api_curl() { curl --noproxy '*' --max-time 4 -H "@$TMP/header" -H "Content-Type: application/json" "$@"; }
+api_curl() { curl -q --noproxy '*' --max-time 4 -H "@$TMP/header" -H "Content-Type: application/json" "$@"; }
 ready=false
 _n=0
 while [ "$_n" -lt 100 ]; do

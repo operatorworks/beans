@@ -23,7 +23,30 @@ impl Drop for LaunchFile {
         }
     }
 }
-pub(super) fn deliver(path: Option<&Path>, url: &str) -> io::Result<Option<LaunchFile>> {
+fn outside_hub(dir: &File, hub: &Path) -> io::Result<()> {
+    // Walk from the open directory so aliases in the supplied path cannot hide the hub.
+    let hub = rustix::fs::stat(hub)?;
+    let mut ancestor = std::path::PathBuf::new();
+    let mut here = fstat(dir)?;
+    loop {
+        if (here.st_dev, here.st_ino) == (hub.st_dev, hub.st_ino) {
+            return Err(io::Error::other(
+                "choose a private launch directory outside the hub",
+            ));
+        }
+        ancestor.push("..");
+        let above = statat(dir, &ancestor, AtFlags::empty())?;
+        if (here.st_dev, here.st_ino) == (above.st_dev, above.st_ino) {
+            return Ok(());
+        }
+        here = above;
+    }
+}
+pub(super) fn deliver(
+    path: Option<&Path>,
+    url: &str,
+    hub: &Path,
+) -> io::Result<Option<LaunchFile>> {
     let Some(path) = path else {
         if !io::stderr().is_terminal() {
             return Err(io::Error::other(
@@ -52,6 +75,7 @@ pub(super) fn deliver(path: Option<&Path>, url: &str) -> io::Result<Option<Launc
             "launch directory must be private and caller-owned",
         ));
     }
+    outside_hub(&dir, hub)?;
     let file = File::from(openat(
         &dir,
         &name,
@@ -78,21 +102,35 @@ mod tests {
         getrandom::fill(&mut nonce).unwrap();
         let root = std::env::temp_dir().join(format!("bn-launch-{}", u64::from_ne_bytes(nonce)));
         fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+        let hub = root.join("hub");
+        fs::DirBuilder::new().mode(0o700).create(&hub).unwrap();
+        let hidden = hub.join("private");
+        fs::DirBuilder::new().mode(0o700).create(&hidden).unwrap();
+        symlink(&hub, root.join("alias")).unwrap();
+        assert!(deliver(Some(&root.join("alias/private/launch")), "test", &hub).is_err());
+        assert!(!hidden.join("launch").exists());
+        let traverse = root.join("search-only");
+        let private = traverse.join("private");
+        fs::DirBuilder::new().mode(0o700).create(&traverse).unwrap();
+        fs::DirBuilder::new().mode(0o700).create(&private).unwrap();
+        fs::set_permissions(&traverse, fs::Permissions::from_mode(0o100)).unwrap();
+        drop(deliver(Some(&private.join("launch")), "test", &hub).unwrap());
+        fs::set_permissions(&traverse, fs::Permissions::from_mode(0o700)).unwrap();
         let path = root.join("launch");
-        let first = deliver(Some(&path), "test").unwrap();
+        let first = deliver(Some(&path), "test", &hub).unwrap();
         assert_eq!(
             fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600
         );
-        assert!(deliver(Some(&path), "other").is_err());
+        assert!(deliver(Some(&path), "other", &hub).is_err());
         fs::rename(&path, root.join("old")).unwrap();
         symlink("old", &path).unwrap();
         drop(first);
         assert!(path.is_symlink());
-        assert!(deliver(Some(&path), "other").is_err());
+        assert!(deliver(Some(&path), "other", &hub).is_err());
         fs::remove_file(&path).unwrap();
         fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(deliver(Some(&path), "other").is_err());
+        assert!(deliver(Some(&path), "other", &hub).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -1,10 +1,11 @@
 import { api } from './api'
 
-export function images(node: HTMLElement) {
+export function images(node: HTMLElement, generation = 0) {
   const entries = new Map<HTMLImageElement, { abort: AbortController; url?: string }>()
   function release(image: HTMLImageElement) {
     const entry = entries.get(image)!
     entry.abort.abort()
+    image.removeAttribute('src')
     if (entry.url) URL.revokeObjectURL(entry.url)
     entries.delete(image)
   }
@@ -19,7 +20,7 @@ export function images(node: HTMLElement) {
       if (blob.type === 'image/svg+xml') {
         const reader = new FileReader()
         reader.onload = () => {
-          if (!entry.abort.signal.aborted && node.contains(image)) image.src = String(reader.result)
+          if (!entry.abort.signal.aborted && node.contains(image)) image.src = String(reader.result) + url.hash
         }
         reader.readAsDataURL(blob)
       } else if (['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/x-icon'].includes(blob.type)) {
@@ -29,6 +30,13 @@ export function images(node: HTMLElement) {
     } catch { /* Keep alt text for unavailable images. */ }
   }
   function update() {
+    for (const link of node.querySelectorAll<HTMLAnchorElement>('a[href*="#bn-token="]')) {
+      const url = URL.parse(link.href)
+      if (url?.origin === location.origin && url.hash.startsWith('#bn-token=')) {
+        url.hash = ''
+        link.setAttribute('href', url.href)
+      }
+    }
     for (const image of entries.keys()) if (!node.contains(image)) release(image)
     for (const image of node.querySelectorAll<HTMLImageElement>('img[data-bn-src]')) {
       if (entries.has(image)) continue
@@ -39,5 +47,19 @@ export function images(node: HTMLElement) {
   const observer = new MutationObserver(update)
   observer.observe(node, { childList: true, subtree: true })
   update()
-  return { destroy() { observer.disconnect(); for (const image of entries.keys()) release(image) } }
+  function clear() {
+    for (const image of entries.keys()) release(image)
+  }
+  return {
+    update(next: number) {
+      if (next === generation) return
+      generation = next
+      clear()
+      update()
+    },
+    destroy() {
+      observer.disconnect()
+      clear()
+    },
+  }
 }

@@ -10,7 +10,7 @@ npm ci
 npm run dev
 ```
 
-For live backend testing, run `make release-build` at the repository root, start `bin/bn serve` and open its private launch URL. This serves the bundle and API from the same origin.
+The Vite development server previews the public UI shell. API-backed views require a private launch from the embedded server. For live backend testing, run `make release-build` at the repository root, start `bin/bn serve` and open its private launch URL. This serves the bundle and API from the same origin.
 
 ## Checks
 

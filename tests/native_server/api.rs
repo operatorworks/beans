@@ -144,6 +144,9 @@ fn real_http_dependency_parent_child_cycle_validation_and_errors() {
 fn real_http_docs_graph_search_assets_spa_and_head_security() {
     let f = Fixture::new();
     let s = Server::new(&f);
+    let (status, headers, _) = s.request("GET", "/wiki/projects/p/docs/release-1.2", "");
+    assert_eq!(status, 200);
+    assert!(headers.contains("text/html"));
     let page = s.ok("/api/docs/projects/p/docs/guide");
     let html = page["html"].as_str().unwrap();
     assert!(html.contains("/issues/p-aaaa"));

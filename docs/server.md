@@ -14,7 +14,7 @@ bin/bn --hub /path/to/hub --project example serve --host 127.0.0.1 --port 3000
 
 The listener accepts `localhost`, `127.0.0.1`, and IPv6 loopback. Port zero selects a free port. Use an explicit port other than 80. Every launch rotates the credential. Open the current launch URL after a restart or 401. The UI removes its fragment and keeps the token in tab session storage. Duplicating a tab can copy this storage.
 
-For a headless session, create a private directory and run the server in the foreground.
+For a headless session, create a private directory outside the hub and run the server in the foreground.
 
 ```sh
 private_dir=$(mktemp -d)
@@ -35,7 +35,7 @@ conn.close()
 
 Send the same header for events and direct asset reads. The UI uses authenticated streaming fetch for SSE and loads images through authenticated requests. Opening a protected image URL directly requires a client that supplies the header. Send `Content-Type: application/json` on POST, PUT, PATCH and DELETE, including a bodyless issue reopen or dependency removal. Authority, browser provenance, credential and media type failures return 421, 403, 401 and 415 respectively. OPTIONS returns 405 after provenance checks. The server sends no CORS grants.
 
-SIGINT and SIGTERM drain HTTP and remove the launch file. After forced termination, remove the stale file in the private directory before restarting.
+SIGINT and SIGTERM drain HTTP and remove the launch file. SIGHUP retains its inherited behavior. After a terminating hangup or forced termination, remove the stale file in the private directory before restarting.
 
 ## HTTP routes and wire values
 
@@ -84,7 +84,7 @@ Defaults exclude terminal issues from the board; an explicit status or `archived
 | `/api/issues/:id/deps` | POST with `target` and relationship `type` |
 | `/api/issues/:id/deps/:target` | DELETE; `type` defaults to `blocks` |
 
-Issue mutations enter `IssueMutation` through `Hub::mutate`; requests, plans, and prompts are read-only HTTP resources. `POST`, `PATCH`, and `DELETE` on `/api/projects/:project/prompts` and `/api/prompts/:id` return `405 method_not_allowed` before request-body JSON decoding, including for empty or malformed bodies. Errors use `{"error":{"code":"...","message":"..."}}`. Validation and malformed JSON return 400, missing resources 404, read-only resource mutations 405, dependency cycles and interrupted/detached Git state 409, hub lock wait expiration 423 (`hub_locked`), Git command/transport failures 502 (`git_error`), and Git deadlines 504 (`git_timeout`). Unknown mutation routes can return 404. Transport body-limit failures retain their HTTP status. Unknown API paths and absent file/asset paths never receive SPA HTML. Embedded assets use explicit MIME types and `nosniff`; HEAD preserves headers and length while omitting the response body. Extensionless application routes fall back to the embedded index page.
+Issue mutations enter `IssueMutation` through `Hub::mutate`; requests, plans, and prompts are read-only HTTP resources. After credential and JSON media-type admission, `POST`, `PATCH`, and `DELETE` on `/api/projects/:project/prompts` and `/api/prompts/:id` return `405 method_not_allowed` before request-body JSON decoding, including for empty or malformed bodies. Errors use `{"error":{"code":"...","message":"..."}}`. Validation and malformed JSON return 400, missing resources 404, read-only resource mutations 405, dependency cycles and interrupted/detached Git state 409, hub lock wait expiration 423 (`hub_locked`), Git command/transport failures 502 (`git_error`), and Git deadlines 504 (`git_timeout`). Unknown mutation routes can return 404. Transport body-limit failures retain their HTTP status. Unknown API paths and absent file/asset paths never receive SPA HTML. Embedded assets use explicit MIME types and `nosniff`; HEAD preserves headers and length while omitting the response body. Extensionless application routes fall back to the embedded index page.
 
 ## Markdown and search
 

@@ -62,10 +62,10 @@
       {/each}
       </ul>
     </section>
-    <section use:images><h3>Outcome</h3>{@html detail.summary.outcome_html}</section>
-    <section use:images><h3>Affected areas</h3>{@html detail.summary.affected_areas_html}</section>
-    <section use:images><h3>Execution order</h3>{@html detail.summary.execution_order_html}</section>
-    <section use:images><h3>Risks</h3>{@html detail.summary.risks_html}</section>
+    <section use:images={reloadKey}><h3>Outcome</h3>{@html detail.summary.outcome_html}</section>
+    <section use:images={reloadKey}><h3>Affected areas</h3>{@html detail.summary.affected_areas_html}</section>
+    <section use:images={reloadKey}><h3>Execution order</h3>{@html detail.summary.execution_order_html}</section>
+    <section use:images={reloadKey}><h3>Risks</h3>{@html detail.summary.risks_html}</section>
     <section>
       <h3>Change graph</h3>
       <PlanGraph graph={detail.summary.graph} />
@@ -82,7 +82,7 @@
       </ul>
     </section>
     {#each detail.sections as section}
-      <section use:images><h3>{section.path}</h3>{@html section.html}</section>
+      <section use:images={reloadKey}><h3>{section.path}</h3>{@html section.html}</section>
     {/each}
   </article>
 {:else}

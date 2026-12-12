@@ -82,7 +82,12 @@ pub fn handle(app: &App, method: &Method, uri: &Uri, path: &str, body: &[u8]) ->
         if let Some((_, bytes)) = ASSETS.iter().find(|(n, _)| *n == name) {
             return files::response(name, bytes.to_vec());
         }
-        if name.starts_with("assets/") || name.rsplit('/').next().is_some_and(|n| n.contains('.')) {
+        let detail_route = name.split_once('/').is_some_and(|(route, _)| {
+            matches!(route, "issues" | "wiki" | "plans" | "requests" | "prompts")
+        });
+        if name.starts_with("assets/")
+            || (!detail_route && name.rsplit('/').next().is_some_and(|n| n.contains('.')))
+        {
             return error(404, "not_found", "asset not found");
         }
         return files::response(

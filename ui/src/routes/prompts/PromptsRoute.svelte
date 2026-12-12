@@ -125,7 +125,7 @@
       <!-- Server rendering sanitizes Markdown; clicks on known internal routes stay in the SPA. -->
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div use:images class="rendered" onclick={(event) => handleRenderedContentClick(event, navigate)}>{@html detail.html}</div>
+      <div use:images={reloadKey} class="rendered" onclick={(event) => handleRenderedContentClick(event, navigate)}>{@html detail.html}</div>
     </section>
 
     <section class="detail-section">

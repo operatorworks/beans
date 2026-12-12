@@ -15,7 +15,7 @@ pub(super) fn commands() -> Vec<clap::Command> {
                     .long("host")
                     .default_value("127.0.0.1"),
             )
-            .arg(clap::Arg::new("launch-url-file").long("launch-url-file").value_name("PATH").value_parser(clap::value_parser!(std::path::PathBuf)).help("Create a private launch URL file in a caller-owned mode-0700 directory (required for redirected stderr)"))
+            .arg(clap::Arg::new("launch-url-file").long("launch-url-file").value_name("PATH").value_parser(clap::value_parser!(std::path::PathBuf)).help("Create a private launch URL file in a caller-owned mode-0700 directory outside the hub (required for redirected stderr)"))
             .arg(clap::Arg::new("port").long("port").default_value("3000")),
     ];
     commands.extend(channels::commands());
