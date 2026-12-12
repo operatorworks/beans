@@ -182,7 +182,7 @@ fn upgrade_version_installs_the_pinned_release() {
         0o755
     );
     assert!(r.temps().is_empty());
-    let banner = output(&mut Command::new(&r.bn));
+    let banner = output(Command::new(&r.bn).arg("--version"));
     assert!(banner.status.success());
     assert_eq!(banner.stdout, b"bn v9.9.8\n");
     let Some(r) = Releases::new("v9.9.9") else {
@@ -331,6 +331,9 @@ fn upgrade_default_source_with_unset_and_empty_override() {
     fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
     let log = r.root.join("requests");
     for empty in [false, true] {
+        if log.exists() {
+            fs::remove_file(&log).unwrap();
+        }
         let mut command = r.command("", &["upgrade", "--check", "--json"]);
         command.env("PATH", &shim).env("REQUEST_LOG", &log);
         if !empty {

@@ -244,7 +244,22 @@ mod tests {
             .unwrap()
             .contains("v3.0.0")
         );
-        assert!(check(dir.path(), "two", "v1.0.0", 100, || None).is_none());
+        assert!(
+            check(dir.path(), "two", "v1.0.0", 100, || Some("v4.0.0".into()))
+                .unwrap()
+                .contains("v4.0.0")
+        );
+        assert!(
+            check(
+                dir.path(),
+                super::super::DEFAULT_BASE_URL,
+                "v1.0.0",
+                101,
+                || Some("v5.0.0".into())
+            )
+            .unwrap()
+            .contains("v5.0.0")
+        );
     }
     #[test]
     fn symlink_and_busy_cache_are_skipped_without_writes() {

@@ -206,6 +206,8 @@ class InstallerTests(TempCase):
         write_file(os.path.join(shim, "curl"),
                    '#!/bin/sh\nprintf "%s\\n" "$@" > "$REQUEST_LOG"\nexit 22\n', 0o755)
         for value in (None, ""):
+            if os.path.exists(log):
+                os.remove(log)
             env = self.env(BN_INSTALL_DIR=self.dest)
             env["PATH"] = shim + os.pathsep + env["PATH"]
             env["REQUEST_LOG"] = log

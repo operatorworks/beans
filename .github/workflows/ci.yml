@@ -29,11 +29,14 @@ jobs:
         run: |
           retired_owner=mattsp1290
           repository=beans
+          exceptions=(':(exclude).agents/plans/**')
+          historical_export=tests/fixtures/native-baseline/cmd/bn/testdata/beans_export_2026-09-10.jsonl
           # Immutable historical issue export; preserve authored bytes and provenance SHA-256.
           # This exact path alone is exempt; all other fixtures remain guarded.
-          if git grep -n -i -F "$retired_owner/$repository" -- . \
-            ':(exclude).agents/plans/**' \
-            ':(exclude)tests/fixtures/native-baseline/cmd/bn/testdata/beans_export_2026-09-10.jsonl' ; then
+          if [ -f "$historical_export" ] && [ ! -L "$historical_export" ]; then
+            exceptions+=(":(exclude)$historical_export")
+          fi
+          if git grep -n -i -F "$retired_owner/$repository" -- . "${exceptions[@]}"; then
             echo '::error::Retired repository reference found'
             exit 1
           else

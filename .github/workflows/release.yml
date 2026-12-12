@@ -212,6 +212,8 @@ jobs:
           assert re.search(r'^default_base="([^"]+)"$', installer, re.M).group(1) == base
           manifest = json.loads(Path('release/bn-manifest.json').read_text())
           targets = {'linux-x86_64', 'linux-aarch64', 'macos-x86_64', 'macos-aarch64'}
+          assert manifest['schema'] == 1
+          assert set(manifest['sha256']) == targets
           assert set(manifest['assets']) == targets
           assert manifest['tag'] == os.environ['BN_VERSION']
           assert all(url == f"{base}/download/{manifest['tag']}/bn-{target}"

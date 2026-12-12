@@ -45,9 +45,9 @@ To build from source instead:
 
 ```bash
 # From a source checkout with Rust 1.98.1 and Node 24:
-CARGO_BUILD_JOBS=4 make release-build VERSION=v0.5.1
+CARGO_BUILD_JOBS=4 make release-build
 # Install the same complete app into Cargo's configured bin directory:
-CARGO_BUILD_JOBS=4 make install VERSION=v0.5.1
+CARGO_BUILD_JOBS=4 make install
 # Equivalent direct Cargo install, after building the UI:
 make ui-install ui-build
 cargo install --locked --path .
@@ -74,8 +74,9 @@ BN_RELEASE_BASE_URL="file://$mirror/releases" BN_INSTALL_DIR="$dest" sh distribu
 ```
 
 Clone `https://github.com/operatorworks/beans.git` and check out the desired
-release tag before a full source install. Direct Cargo Git installation is a
-CLI-only alternative with the committed placeholder UI:
+release tag before a full source install. For a v0.5.1 checkout,
+`CARGO_BUILD_JOBS=4 make install VERSION=v0.5.1` explicitly embeds that version. Direct Cargo Git installation is a CLI-only
+alternative with the committed placeholder UI:
 
 ```bash
 BN_VERSION=v0.5.1 CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git --tag v0.5.1 --bin bn beans
