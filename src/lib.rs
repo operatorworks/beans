@@ -11,19 +11,23 @@ pub mod vault;
 
 /// Native command dispatch.
 pub fn run() -> std::process::ExitCode {
-    upgrade::check_for_updates();
     if std::env::args_os().len() == 1 {
+        upgrade::check_for_updates();
         println!("{}", cli::command().render_long_help());
         return std::process::ExitCode::SUCCESS;
     }
     let matches = match cli::command().try_get_matches() {
         Ok(matches) => matches,
         Err(error) => {
+            upgrade::check_for_updates();
             let code = error.exit_code() as u8;
             let _ = error.print();
             return std::process::ExitCode::from(code);
         }
     };
+    if !matches!(matches.subcommand_name(), Some("capabilities" | "version")) {
+        upgrade::check_for_updates();
+    }
     match cli::execute(matches) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {

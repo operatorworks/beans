@@ -12,98 +12,113 @@ Global flags accepted by commands are `--actor`, `--hub`, `--project`, `--branch
 
 `BEANS_HOME`, `BEANS_HUB`, `BEANS_PROJECT`, `BN_ACTOR` and `BN_CONFIG` select paths, project, actor and workflow configuration. Workflow keys merge with precedence `BN_CONFIG` > project `beans.toml` > hub `beans.toml` > defaults. Review, validation and merge hold statuses neither become ready nor satisfy blockers. See [beans.toml.example](beans.toml.example).
 
-| Command and arguments | Local flags |
-| --- | --- |
-| `bn [COMMAND]` | `-v, --version` |
-| `bn serve` | `--host <host>` (default `127.0.0.1`), `--port <port>` (default `3000`) |
-| `bn parents <id>` | — |
-| `bn archive` | `--all-projects[=<all-projects>]` (default `false`), `--dry-run[=<dry-run>]` (default `false`), `--older-than <older-than>` (default `30d`) |
-| `bn blocked` | `--all-projects[=<all-projects>]` (default `false`) |
-| `bn children <id>` | — |
-| `bn close <id>...` | `--force[=<force>]` (default `false`), `-r, --reason <reason>`, `--suggest-next[=<suggest-next>]` (default `false`) |
-| `bn create <title>` | `--assignee <assignee>`, `--blocked-by <blocked-by>`, `-d, --description <description>`, `-l, --label <label>`, `--parent <parent>`, `-p, --priority <priority>` (default `2`), `--silent[=<silent>]` (default `false`), `-t, --type <type>` (default `task`), `--url <url>` |
-| `bn delete <id>` | `--force[=<force>]` (default `false`) |
-| `bn dep <COMMAND>` | — |
-| `bn dep add <child> <parent>` | `-t, --type <type>` (default `blocks`) |
-| `bn dep cycles` | — |
-| `bn dep remove <child> <parent>` | `-t, --type <type>` (default `blocks`) |
-| `bn dep tree [id]` | `--all-projects[=<all-projects>]` (default `false`) |
-| `bn list` | `--all-projects[=<all-projects>]` (default `false`), `--archived[=<archived>]` (default `false`), `--assignee <assignee>`, `--closed[=<closed>]` (default `false`), `--label <label>`, `-n, --limit <limit>` (default `50`), `--sort <sort>` (default `created`), `--status <status>`, `--type <type>` |
-| `bn note <id> <text>...` | — |
-| `bn ready` | `--all-projects[=<all-projects>]` (default `false`), `-n, --limit <limit>` (default `0`) |
-| `bn reopen <id>` | — |
-| `bn show <id>` | `--include-archived-handoffs[=<include-archived-handoffs>]`, `--raw[=<raw>]` |
-| `bn update <id>` | `--assignee <assignee>`, `--claim[=<claim>]` (default `false`), `--description <description>`, `--force[=<force>]` (default `false`), `--label <label>`, `--note <note>`, `--parent <parent>`, `--priority <priority>`, `--status <status>`, `--title <title>`, `--type <type>`, `--unlabel <unlabel>` |
-| `bn request <COMMAND>` | — |
-| `bn request create <title>` | `--body-file <body-file>`, `-d, --description <description>`, `--issue <issue>`, `-l, --label <label>`, `-p, --priority <priority>` (default `2`), `--requested-by <requested-by>`, `--silent[=<silent>]` (default `false`), `--stdin[=<stdin>]` (default `false`) |
-| `bn request link <id> <issue-id>...` | — |
-| `bn request list` | `--all-projects[=<all-projects>]` (default `false`), `--label <label>`, `-p, --priority <priority>`, `--query <query>`, `--status <status>`, `--terminal[=<terminal>]` (default `false`) |
-| `bn request show <id>` | — |
-| `bn request unlink <id> <issue-id>...` | — |
-| `bn request update <id>` | `--body-file <body-file>`, `-d, --description <description>`, `--force[=<force>]` (default `false`), `--label <label>`, `--priority <priority>`, `--requested-by <requested-by>`, `--status <status>`, `--stdin[=<stdin>]` (default `false`), `--title <title>`, `--unlabel <unlabel>` |
-| `bn prompt <COMMAND>` | — |
-| `bn prompt create <title>` | `--to <to>` (required), `--from <from>`, `--issue <issue>`, `-l, --label <label>`, `-p, --priority <priority>` (default `2`), `-d, --description <description>`, `--body-file <body-file>`, `--stdin[=<stdin>]` (default `false`) |
-| `bn prompt list` | `--all-projects[=<all-projects>]` (default `false`), `--from <from>`, `--to <to>`, `--claimed-by <claimed-by>`, `--status <status>`, `--label <label>`, `-p, --priority <priority>`, `--query <query>`, `--terminal[=<terminal>]` (default `false`) |
-| `bn prompt inbox` | `--to <to>` (default resolved actor), `--all-projects[=<all-projects>]` (default `false`), `--claimed[=<claimed>]` (default `false`), `--terminal[=<terminal>]` (default `false`), `--limit <limit>` (default `50`; `0` means all) |
-| `bn prompt show <id>` | — |
-| `bn prompt update <id>` | `--claim[=<claim>]` (default `false`), `--status <status>`, `--force[=<force>]` (default `false`), `--title <title>`, `--to <to>`, `--priority <priority>`, `--label <label>`, `--unlabel <unlabel>`, `--note <note>`, `-d, --description <description>`, `--body-file <body-file>`, `--stdin[=<stdin>]` (default `false`) |
-| `bn prompt link <id> <issue-id>` | — |
-| `bn prompt unlink <id>` | — |
-| `bn handoff <COMMAND>` | — |
-| `bn handoff archive [id]...` | `--all-projects[=<all-projects>]` (default `false`), `--dry-run[=<dry-run>]` (default `false`), `--older-than <older-than>` |
-| `bn handoff attach <id> <issue-id>` | — |
-| `bn handoff create [title]` | `--file <file>`, `--issue <issue>`, `--silent[=<silent>]` (default `false`) |
-| `bn handoff detach <id>` | — |
-| `bn handoff list` | `--all-projects[=<all-projects>]` (default `false`), `--archived[=<archived>]` (default `false`), `--issue <issue>`, `--limit <limit>` (default `50`), `--older-than <older-than>`, `--sort <sort>` (default `created`) |
-| `bn handoff restore <id>...` | — |
-| `bn handoff show <id>` | `--raw[=<raw>]` (default `false`) |
-| `bn plan <COMMAND>` | — |
-| `bn plan get <id>` | `--output <output>` |
-| `bn plan init <title>` | `--output <output>` |
-| `bn plan link <plan-id> <node-id> <issue-id>` | `--force[=<force>]` (default `false`) |
-| `bn plan list` | `--status <status>` |
-| `bn plan put <directory>` | — |
-| `bn plan show <id>` | — |
-| `bn plan status <plan-id>` | — |
-| `bn plan unlink <plan-id> <node-id> <issue-id>` | — |
-| `bn plan validate <directory>` | — |
-| `bn prime` | — |
-| `bn sync` | — |
-| `bn cache <COMMAND>` | — |
-| `bn cache clear` | — |
-| `bn doc <COMMAND>` | — |
-| `bn doc backlinks <path>` | — |
-| `bn doc list [dir]` | `--global[=<global>]` (default `false`) |
-| `bn doc new <path>` | `--global[=<global>]` (default `false`) |
-| `bn doctor` | `--all-projects[=<all-projects>]` (default `false`) |
-| `bn forget <key>` | `--global[=<global>]` (default `false`) |
-| `bn import <COMMAND>` | — |
-| `bn import bd <export.jsonl>` | `--dry-run[=<dry-run>]` (default `false`), `--force[=<force>]` (default `false`) |
-| `bn init <remote>` | — |
-| `bn man` | — |
-| `bn memories [keyword]...` | `--all[=<all>]` (default `false`), `-n, --limit <limit>` (default `0`), `--tag <tag>`, `--type <type>` |
-| `bn project <COMMAND>` | — |
-| `bn project apply` | `--request-file <file>` (required; `-` reads stdin) |
-| `bn project catalog` | None |
-| `bn project inspect <project-id>` | None |
-| `bn project create <name>` | `--link[=<link>]` (default `false`) |
-| `bn project link <name>` | — |
-| `bn project list` | — |
-| `bn project show <name>` | — |
-| `bn remember <text>...` | `--global[=<global>]` (default `false`), `--key <key>`, `--tag <tag>`, `--type <type>` |
-| `bn search <query>...` | `--all-projects[=<all-projects>]`, `--include-archived-handoffs[=<include-archived-handoffs>]`, `--kind <kind>` |
-| `bn status` | — |
-| `bn upgrade` | `--check[=<check>]` (default `false`), `--force[=<force>]` (default `false`), `--version <tag>` |
-| `bn help [COMMAND]...` | — |
-| `bn dep help [COMMAND]...` | — |
-| `bn request help [COMMAND]...` | — |
-| `bn prompt help [COMMAND]...` | — |
-| `bn handoff help [COMMAND]...` | — |
-| `bn plan help [COMMAND]...` | — |
-| `bn cache help [COMMAND]...` | — |
-| `bn doc help [COMMAND]...` | — |
-| `bn import help [COMMAND]...` | — |
-| `bn project help [COMMAND]...` | — |
+Run `bn capabilities` to list commands and output contracts. Both `bn capabilities` and `bn version --json` report the embedded UI as `placeholder`, `full`, or `incomplete` and work before hub setup. A clean checkout with `make build` embeds the placeholder. Use `make release-build` to compile and embed the browser UI. Regenerate the following table with `cargo run --locked --example command_table`.
+
+<!-- command-table -->
+| Command | Arguments | Local flags |
+| --- | --- | --- |
+| `bn` | `[COMMAND]` | `-v`, `--version` |
+| `bn archive` |  | `--all-projects[=<all-projects>]` (default `false`), `--dry-run[=<dry-run>]` (default `false`), `--older-than <older-than>` (default `30d`) |
+| `bn blocked` |  | `--all-projects[=<all-projects>]` (default `false`) |
+| `bn cache` | `<COMMAND>` |  |
+| `bn cache clear` |  |  |
+| `bn cache help` | `[COMMAND]...` |  |
+| `bn capabilities` |  |  |
+| `bn channel` | `<COMMAND>` |  |
+| `bn channel ack` | `<id>` | `--message <message>` (required) |
+| `bn channel create` | `<name>` | `--issue <issue>`, `--participant <participant>` |
+| `bn channel help` | `[COMMAND]...` |  |
+| `bn channel join` | `<id>` | `--participant <participant>` |
+| `bn channel list` |  | `--unread` (default `false`) |
+| `bn channel read` | `<id>` | `--cursor <cursor>`, `--cursor-file <cursor-file>`, `--unread` (default `false`) |
+| `bn channel send` | `<id>` | `--file <file>`, `--key <key>` (required), `--reference <reference>`, `--reply-to <reply-to>`, `--session <session>`, `--to <to>`, `-d`, `--description <description>` |
+| `bn channel wait` | `<id>` | `--cursor <cursor>`, `--cursor-file <cursor-file>`, `--interval <interval>` (default `2`), `--timeout <timeout>` (default `30`) |
+| `bn children` | `<id>` |  |
+| `bn close` | `<id>...` | `--force[=<force>]` (default `false`), `--suggest-next[=<suggest-next>]` (default `false`), `-r`, `--reason <reason>` |
+| `bn create` | `<title>` | `--assignee <assignee>`, `--blocked-by <blocked-by>`, `--parent <parent>`, `--silent[=<silent>]` (default `false`), `--url <url>`, `-d`, `--description <description>`, `-l`, `--label <label>`, `-p`, `--priority <priority>` (default `2`), `-t`, `--type <type>` (default `task`) |
+| `bn delete` | `<id>` | `--force[=<force>]` (default `false`) |
+| `bn dep` | `<COMMAND>` |  |
+| `bn dep add` | `<child>`, `<parent>` | `-t`, `--type <type>` (default `blocks`) |
+| `bn dep cycles` |  |  |
+| `bn dep help` | `[COMMAND]...` |  |
+| `bn dep remove` | `<child>`, `<parent>` | `-t`, `--type <type>` (default `blocks`) |
+| `bn dep tree` | `[id]` | `--all-projects[=<all-projects>]` (default `false`) |
+| `bn doc` | `<COMMAND>` |  |
+| `bn doc backlinks` | `<path>` |  |
+| `bn doc help` | `[COMMAND]...` |  |
+| `bn doc list` | `[dir]` | `--global[=<global>]` (default `false`) |
+| `bn doc new` | `<path>` | `--global[=<global>]` (default `false`) |
+| `bn doctor` |  | `--all-projects[=<all-projects>]` (default `false`) |
+| `bn forget` | `<key>` | `--global[=<global>]` (default `false`) |
+| `bn handoff` | `<COMMAND>` |  |
+| `bn handoff archive` | `[id]...` | `--all-projects[=<all-projects>]` (default `false`), `--dry-run[=<dry-run>]` (default `false`), `--older-than <older-than>` |
+| `bn handoff attach` | `<id>`, `<issue-id>` |  |
+| `bn handoff create` | `[title]` | `--file <file>`, `--issue <issue>`, `--silent[=<silent>]` (default `false`) |
+| `bn handoff detach` | `<id>` |  |
+| `bn handoff help` | `[COMMAND]...` |  |
+| `bn handoff list` |  | `--all-projects[=<all-projects>]` (default `false`), `--archived[=<archived>]` (default `false`), `--issue <issue>`, `--limit <limit>` (default `50`), `--older-than <older-than>`, `--sort <sort>` (default `created`) |
+| `bn handoff restore` | `<id>...` |  |
+| `bn handoff show` | `<id>` | `--raw[=<raw>]` (default `false`) |
+| `bn help` | `[COMMAND]...` |  |
+| `bn import` | `<COMMAND>` |  |
+| `bn import bd` | `<export.jsonl>` | `--dry-run[=<dry-run>]` (default `false`), `--force[=<force>]` (default `false`) |
+| `bn import help` | `[COMMAND]...` |  |
+| `bn init` | `<remote>` |  |
+| `bn list` |  | `--all-projects[=<all-projects>]` (default `false`), `--archived[=<archived>]` (default `false`), `--assignee <assignee>`, `--closed[=<closed>]` (default `false`), `--label <label>`, `--sort <sort>` (default `created`), `--status <status>`, `--type <type>`, `-n`, `--limit <limit>` (default `50`) |
+| `bn man` |  |  |
+| `bn memories` | `[keyword]...` | `--all[=<all>]` (default `false`), `--tag <tag>`, `--type <type>`, `-n`, `--limit <limit>` (default `0`) |
+| `bn note` | `<id>`, `<text>...` |  |
+| `bn parents` | `<id>` |  |
+| `bn plan` | `<COMMAND>` |  |
+| `bn plan get` | `<id>` | `--output <output>` |
+| `bn plan help` | `[COMMAND]...` |  |
+| `bn plan init` | `<title>` | `--output <output>` |
+| `bn plan link` | `<plan-id>`, `<node-id>`, `<issue-id>` | `--force[=<force>]` (default `false`) |
+| `bn plan list` |  | `--status <status>` |
+| `bn plan put` | `<directory>` |  |
+| `bn plan show` | `<id>` |  |
+| `bn plan status` | `<plan-id>` |  |
+| `bn plan unlink` | `<plan-id>`, `<node-id>`, `<issue-id>` |  |
+| `bn plan validate` | `<directory>` |  |
+| `bn prime` |  |  |
+| `bn project` | `<COMMAND>` |  |
+| `bn project apply` |  | `--request-file <request-file>` (required) |
+| `bn project catalog` |  |  |
+| `bn project create` | `<name>` | `--link[=<link>]` (default `false`) |
+| `bn project help` | `[COMMAND]...` |  |
+| `bn project inspect` | `<project-id>` |  |
+| `bn project link` | `<name>` |  |
+| `bn project list` |  |  |
+| `bn project show` | `<name>` |  |
+| `bn prompt` | `<COMMAND>` |  |
+| `bn prompt create` | `<title>` | `--body-file <body-file>`, `--from <from>`, `--issue <issue>`, `--stdin[=<stdin>]` (default `false`), `--to <to>` (required), `-d`, `--description <description>`, `-l`, `--label <label>`, `-p`, `--priority <priority>` (default `2`) |
+| `bn prompt help` | `[COMMAND]...` |  |
+| `bn prompt inbox` |  | `--all-projects[=<all-projects>]` (default `false`), `--claimed[=<claimed>]` (default `false`), `--limit <limit>` (default `50`), `--terminal[=<terminal>]` (default `false`), `--to <to>` |
+| `bn prompt link` | `<id>`, `<issue-id>` |  |
+| `bn prompt list` |  | `--all-projects[=<all-projects>]` (default `false`), `--claimed-by <claimed-by>`, `--from <from>`, `--label <label>`, `--query <query>`, `--status <status>`, `--terminal[=<terminal>]` (default `false`), `--to <to>`, `-p`, `--priority <priority>` |
+| `bn prompt show` | `<id>` |  |
+| `bn prompt unlink` | `<id>` |  |
+| `bn prompt update` | `<id>` | `--body-file <body-file>`, `--claim[=<claim>]` (default `false`), `--force[=<force>]` (default `false`), `--label <label>`, `--note <note>`, `--priority <priority>`, `--status <status>`, `--stdin[=<stdin>]` (default `false`), `--title <title>`, `--to <to>`, `--unlabel <unlabel>`, `-d`, `--description <description>` |
+| `bn ready` |  | `--all-projects[=<all-projects>]` (default `false`), `-n`, `--limit <limit>` (default `0`) |
+| `bn remember` | `<text>...` | `--global[=<global>]` (default `false`), `--key <key>`, `--tag <tag>`, `--type <type>` |
+| `bn reopen` | `<id>` |  |
+| `bn request` | `<COMMAND>` |  |
+| `bn request create` | `<title>` | `--body-file <body-file>`, `--issue <issue>`, `--requested-by <requested-by>`, `--silent[=<silent>]` (default `false`), `--stdin[=<stdin>]` (default `false`), `-d`, `--description <description>`, `-l`, `--label <label>`, `-p`, `--priority <priority>` (default `2`) |
+| `bn request help` | `[COMMAND]...` |  |
+| `bn request link` | `<id>`, `<issue-id>...` |  |
+| `bn request list` |  | `--all-projects[=<all-projects>]` (default `false`), `--label <label>`, `--query <query>`, `--status <status>`, `--terminal[=<terminal>]` (default `false`), `-p`, `--priority <priority>` |
+| `bn request show` | `<id>` |  |
+| `bn request unlink` | `<id>`, `<issue-id>...` |  |
+| `bn request update` | `<id>` | `--body-file <body-file>`, `--force[=<force>]` (default `false`), `--label <label>`, `--priority <priority>`, `--requested-by <requested-by>`, `--status <status>`, `--stdin[=<stdin>]` (default `false`), `--title <title>`, `--unlabel <unlabel>`, `-d`, `--description <description>` |
+| `bn search` | `<query>...` | `--all-projects[=<all-projects>]` (default `false`), `--include-archived-handoffs[=<include-archived-handoffs>]` (default `false`), `--kind <kind>` |
+| `bn serve` |  | `--host <host>` (default `127.0.0.1`), `--port <port>` (default `3000`) |
+| `bn show` | `<id>` | `--include-archived-handoffs[=<include-archived-handoffs>]` (default `false`), `--raw[=<raw>]` (default `false`) |
+| `bn status` |  |  |
+| `bn sync` |  |  |
+| `bn update` | `<id>` | `--assignee <assignee>`, `--claim[=<claim>]` (default `false`), `--description <description>`, `--force[=<force>]` (default `false`), `--label <label>`, `--note <note>`, `--parent <parent>`, `--priority <priority>`, `--status <status>`, `--title <title>`, `--type <type>`, `--unlabel <unlabel>` |
+| `bn upgrade` |  | `--check[=<check>]` (default `false`), `--force[=<force>]` (default `false`), `--version <tag>` |
+| `bn version` |  |  |
+<!-- end-command-table -->
 
 ## Output and mutation semantics
 

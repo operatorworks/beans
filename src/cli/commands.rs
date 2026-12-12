@@ -77,10 +77,28 @@ pub fn command() -> Command {
             .help("project name (overrides $BEANS_PROJECT and git auto-detection)")
             .num_args(1),
     );
-    root.subcommands(super::schema::commands())
+    root.subcommand(Command::new("capabilities").about("Report supported commands and embedded UI"))
+        .subcommand(Command::new("version").about("Report binary version and embedded UI"))
+        .subcommands(super::schema::commands())
 }
 pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
     let (name, sub) = m.subcommand().unwrap();
+    if matches!(name, "capabilities" | "version") {
+        let mut details = serde_json::json!({
+            "version": env!("BN_VERSION"),
+            "ui_kind": env!("BN_UI_KIND"),
+        });
+        if name == "capabilities" {
+            details["commands"] = serde_json::json!(super::manual::paths());
+            details["output_contracts"] = serde_json::json!(["legacy"]);
+        }
+        if name == "version" && !m.get_flag("json") {
+            println!("bn {} (UI: {})", env!("BN_VERSION"), env!("BN_UI_KIND"));
+        } else {
+            println!("{details}");
+        }
+        return Ok(());
+    }
     if m.get_flag("no-sync") {
         match name {
             "sync" => eprintln!(

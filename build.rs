@@ -18,7 +18,47 @@ fn walk(root: &Path, dir: &Path, out: &mut String) {
         }
     }
 }
+// Vite emits quoted src and href attributes for bundled entry assets.
+fn embedded_ui_kind(root: &Path) -> &'static str {
+    let Ok(index) = fs::read(root.join("index.html")) else {
+        return "incomplete";
+    };
+    if index == include_bytes!("ui/fixtures/placeholder.html") {
+        return "placeholder";
+    }
+    let Ok(html) = std::str::from_utf8(&index) else {
+        return "incomplete";
+    };
+    let mut script = false;
+    for tag in html
+        .split('<')
+        .filter_map(|part| part.split_once('>').map(|(tag, _)| tag))
+    {
+        let mut fields = tag.split_ascii_whitespace();
+        let (attribute, is_script) = match fields.next() {
+            Some("script") => ("src=", true),
+            Some("link") => ("href=", false),
+            _ => continue,
+        };
+        for field in fields.filter_map(|field| field.strip_prefix(attribute)) {
+            let path = field
+                .trim_end_matches('/')
+                .trim_matches(['"', '\''])
+                .trim_start_matches('/');
+            if !root.join(path).is_file() {
+                return "incomplete";
+            }
+            script |= is_script;
+        }
+    }
+    if script { "full" } else { "incomplete" }
+}
+
 fn main() {
+    println!(
+        "cargo:rustc-env=BN_UI_KIND={}",
+        embedded_ui_kind(Path::new("ui/dist"))
+    );
     println!("cargo:rerun-if-changed=ui/dist");
     println!("cargo:rerun-if-changed=src");
     // Worktrees have their own HEAD/index and share branch/tag references.
