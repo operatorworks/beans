@@ -406,5 +406,8 @@ fn authored_asset_urls_with_dot_segments_do_not_get_authenticated_loading() {
     let html = beans::markdown::render(source, &index, "projects/p/docs/features.md").html;
     assert!(!html.contains("data-bn-src=\"/api/assets/.."), "{html}");
     assert!(!html.contains("data-bn-src=\"/api/assets/%2e"), "{html}");
-    assert!(html.contains("data-bn-src=\"/api/assets/docs/img.png#x\""), "{html}");
+    assert!(
+        html.contains("data-bn-src=\"/api/assets/docs/img.png#x\""),
+        "{html}"
+    );
 }
