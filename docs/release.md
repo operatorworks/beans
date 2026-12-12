@@ -68,11 +68,10 @@ to its full pushed commit SHA. Use isolated Cargo cache, target and install path
 (
 set -eu
 : "${TAG:?set the chosen release tag}"
-: "${CANDIDATE_SHA:?set the pushed candidate SHA}"
 lab=$(mktemp -d)
 BN_VERSION="$TAG" CARGO_HOME="$lab/cache" CARGO_TARGET_DIR="$lab/target" \
   CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git \
-  --rev "$CANDIDATE_SHA" --bin bn --root "$lab/root" beans
+  --rev "${CANDIDATE_SHA:?set the pushed candidate SHA}" --bin bn --root "$lab/root" beans
 test "$(BN_NO_UPDATE_CHECK=1 "$lab/root/bin/bn" --version)" = "bn $TAG"
 BN_NO_UPDATE_CHECK=1 "$lab/root/bin/bn" --help >/dev/null
 if BN_NO_UPDATE_CHECK=1 sh distribution/serve-check.sh "$lab/root/bin/bn" >"$lab/ui.log" 2>&1; then
@@ -86,7 +85,8 @@ grep -F 'the binary embeds the placeholder UI' "$lab/ui.log"
 This checks Cargo Git installation and explicit `BN_VERSION` embedding; the
 release checklist separately checks the package version. The serve probe must
 reject this CLI-only build specifically for the placeholder UI.
-After publication repeat with `--tag "$TAG"` in place of `--rev "$CANDIDATE_SHA"`.
+After publication, set `TAG` and repeat the probe with the entire `--rev` argument
+replaced by `--tag "$TAG"`.
 
 ## Workflow
 
@@ -179,8 +179,8 @@ The four targets are spelled out in each of these places; change them together:
   (`TARGETS`, `host_target`).
 - `distribution/install.sh` (the `uname` mapping in `main`).
 - `src/upgrade/manifest.rs` (`target`).
-- `.github/workflows/release.yml` (the `build` and `smoke` matrices and the
-  `ASSETS` list in `publish`).
+- `.github/workflows/release.yml` (the `build` and `smoke` matrices,
+  package origin/digest assertions, and the `ASSETS` list in `publish`).
 - The asset table above and the platform list in `README.md`.
 
 ## Versions and source builds

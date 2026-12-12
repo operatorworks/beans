@@ -8,6 +8,12 @@ preservation and independently authored semantic tests justify changes rather
 than regenerating expected values blindly. Historical cutover censuses and
 executable reference runners have been retired.
 
+The remote examples for the retired repository owner in
+`tests/fixtures/expected/config-codec.json` were mechanically substituted,
+including encoded UTF-8 output and decoded expectations. The original
+`source_sha` and `harness_sha256` provenance fields remain unchanged; these
+example rows are no longer untouched original oracle bytes.
+
 Native command journeys assert IDs, semantic JSON fields, stored bytes, exit behavior and pushed
 Git history. Markdown deliberately uses Comrak: tests assert headings/TOC,
 links/aliases, bounded embeds, callouts, GFM and escaping rather than literal
@@ -131,8 +137,3 @@ lost push responses. `tests/native_git_runner.rs` isolates PATH fixtures in
 subprocesses to test pipe draining, raw bytes, deadlines and descendant cleanup.
 These are native evidence, not an expansion of the Verus model or a guarantee
 against external writers, escaped process groups or uninterruptible kernel I/O.
-
-Config-codec corpus remote examples were mechanically substituted to the current
-repository owner, including encoded UTF-8 output and decoded expectations. The
-original `source_sha` and `harness_sha256` provenance fields remain unchanged;
-these example rows are no longer untouched original oracle bytes.
