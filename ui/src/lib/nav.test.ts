@@ -39,6 +39,7 @@ describe('backlinkHref', () => {
 
 describe('isInterceptableContentLink', () => {
   it('intercepts issue, prompt, wiki, and search links', () => {
+    expect(isInterceptableContentLink('/plans/beans-plan-abcd')).toBe(true)
     expect(isInterceptableContentLink('/issues/bn-1')).toBe(true)
 		expect(isInterceptableContentLink('/requests/bn-r-1')).toBe(true)
     expect(isInterceptableContentLink('/prompts/bn-p-a1')).toBe(true)

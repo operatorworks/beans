@@ -156,7 +156,7 @@ pub(super) fn mutate(
         unlabels: input.remove_labels.unwrap_or_default(),
         url: input.url,
     };
-    match app.hub.mutate(&mut op) {
+    match (app.write_issue)(&app.hub, &mut op) {
         Ok(result) => {
             if let Err(e) = app.refresh() {
                 return failure(e);

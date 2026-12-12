@@ -12,3 +12,6 @@ mod repairs;
 
 #[path = "native_server/channels.rs"]
 mod channels;
+
+#[path = "native_server/admission.rs"]
+mod admission;

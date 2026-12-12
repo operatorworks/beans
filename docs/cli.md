@@ -15,7 +15,7 @@ Global flags accepted by commands are `--actor`, `--hub`, `--project`, `--branch
 | Command and arguments | Local flags |
 | --- | --- |
 | `bn [COMMAND]` | `-v, --version` |
-| `bn serve` | `--host <host>` (default `127.0.0.1`), `--port <port>` (default `3000`) |
+| `bn serve` | `--host <host>` (default `127.0.0.1`), `--port <port>` (default `3000`), `--launch-url-file PATH` |
 | `bn parents <id>` | — |
 | `bn archive` | `--all-projects[=<all-projects>]` (default `false`), `--dry-run[=<dry-run>]` (default `false`), `--older-than <older-than>` (default `30d`) |
 | `bn blocked` | `--all-projects[=<all-projects>]` (default `false`) |
@@ -260,7 +260,7 @@ manifest must equal `<base>/download/<tag>/bn-<target>` exactly. See
 
 The shell-completion command family (`completion bash`, `zsh`, `fish`, `powershell`) is retired. `bn` does not generate or install shell-specific completion scripts. Its supported discovery interfaces are generated help and `bn man`; configure aliases or completion in your shell separately when needed.
 
-The browser-open flag `serve --open` is also retired. The server binds only the requested host/port and reports its URL without launching a desktop process. Run `bn serve --host 127.0.0.1 --port 3000`, then open `http://127.0.0.1:3000` in your browser or with your operating system's URL opener. This works for local, headless and forwarded sessions without requiring a browser-launch dependency in the executable. `serve` is a foreground process; use a second terminal for other commands.
+Run `bn serve` in a terminal and open the private launch URL. For headless use, run `bn serve --port 0 --launch-url-file "$private_dir/launch"` in a caller-owned private directory. Restarting requires a fresh launch URL. See the [HTTP authentication examples](server.md).
 
 ## Transaction and byte ownership
 

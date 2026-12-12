@@ -17,6 +17,17 @@ struct RenderState {
     toc: Vec<TocEntry>,
 }
 comrak::create_formatter!(NativeFormatter<RenderState>, {
+    NodeValue::Image(ref link) => |context, node, entering| {
+        if !is_asset_url(&link.url) {
+            return comrak::html::format_node_default(context, node, entering);
+        }
+        if entering {
+            write!(context, "<img data-bn-src=\"{}\" alt=\"{}\"", escape(&link.url), escape(&node.collect_text()))?;
+            if !link.title.is_empty() {write!(context," title=\"{}\"",escape(&link.title))?;}
+            context.write_str(" />")?;
+        }
+        return Ok(comrak::html::ChildRendering::Skip);
+    },
     NodeValue::Heading(ref heading) => |context, node, entering| {
         let rendering = comrak::html::format_node_default(context, node, entering)?;
         if entering && let Some(id) = &context.current_anchorized_id {
@@ -99,12 +110,38 @@ fn href(note: &Note) -> String {
         ),
     }
 }
-fn asset(index: &Index, path: &str, target: &str) -> Option<String> {
+/// True for an `/api/assets/` URL whose path has no `.`/`..` segments, literal or
+/// percent-encoded, so authored image URLs cannot point the authenticated UI
+/// loader at other `/api/` routes.
+fn is_asset_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("/api/assets/") else {
+        return false;
+    };
+    let path = rest.split('#').next().unwrap_or(rest);
+    !path.split('/').any(|segment| {
+        let decoded = segment.replace("%2e", ".").replace("%2E", ".");
+        decoded == "." || decoded == ".."
+    })
+}
+fn asset_url(asset: &str, fragment: &str) -> String {
+    let mut url = format!("/api/assets/{}", encode(asset));
+    if !fragment.is_empty() {
+        url.push('#');
+        url.push_str(fragment);
+    }
+    url
+}
+fn asset(index: &Index, path: &str, target: &str, markdown: bool) -> Option<String> {
     let relative = path
         .rsplit_once('/')
         .map(|(p, _)| format!("{p}/{target}"))
         .unwrap_or_default();
-    [target.to_owned(), relative]
+    let candidates = if markdown {
+        [relative, target.to_owned()]
+    } else {
+        [target.to_owned(), relative]
+    };
+    candidates
         .into_iter()
         .find(|a| index.assets.contains(a.as_bytes()))
         .or_else(|| {
@@ -152,10 +189,11 @@ fn render_inner(source: &str, index: &Index, path: &str, embeds: bool) -> Render
                 }
             }
             NodeValue::Image(link) if !link.url.contains(':') && !link.url.starts_with('/') => {
-                if let Some(target) = local_destination(&link.url)
-                    && let Some(asset) = asset(index, path, &target)
+                let (destination, fragment) = link.url.split_once('#').unwrap_or((&link.url, ""));
+                if let Some(target) = local_destination(destination)
+                    && let Some(asset) = asset(index, path, &target, true)
                 {
-                    link.url = format!("/api/assets/{}", encode(&asset));
+                    link.url = asset_url(&asset, fragment);
                 }
             }
             _ => (),
@@ -424,11 +462,11 @@ fn expand_embeds<'a>(
             let url = note
                 .map(href)
                 .unwrap_or_else(|| format!("/wiki/new?title={}", encode(target)));
-            let (html, block) = if let Some(asset) = asset(index, path, target) {
+            let (html, block) = if let Some(asset) = asset(index, path, target, false) {
                 (
                     format!(
-                        "<img class=\"embed\" src=\"/api/assets/{}\" alt=\"{}\" />",
-                        encode(&asset),
+                        "<img class=\"embed\" data-bn-src=\"{}\" alt=\"{}\" />",
+                        escape(&asset_url(&asset, fragment)),
                         escape(label)
                     ),
                     false,

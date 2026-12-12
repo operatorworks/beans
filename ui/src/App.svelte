@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { subscribe } from './lib/events'
   import AppShell from './lib/components/AppShell.svelte'
 	import EmptyState from './lib/components/EmptyState.svelte'
   import { ALL_PROJECTS, api, type ProjectSummary, type WorkflowInfo } from './lib/api'
@@ -44,13 +45,7 @@
     }
   })
 
-  $effect(() => {
-    const source = new EventSource(api.eventsUrl())
-    source.addEventListener('reload', () => {
-      reloadKey += 1
-    })
-    return () => source.close()
-  })
+  $effect(() => subscribe(() => { reloadKey += 1 }))
 
   $effect(() => {
     // Re-fetch on reload too: counts and, in principle, workflow config can

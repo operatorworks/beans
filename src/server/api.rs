@@ -37,7 +37,7 @@ pub(super) fn failure(e: Error) -> Response {
     };
     error(status, code, &message)
 }
-fn decode(raw: &str) -> Option<String> {
+pub(super) fn decode(raw: &str) -> Option<String> {
     let mut out = Vec::new();
     let mut bytes = raw.bytes();
     while let Some(b) = bytes.next() {
@@ -71,10 +71,7 @@ fn project<'a>(p: &'a str, app: &'a App) -> &'a [u8] {
 fn json_response<T: Serialize>(v: T) -> Response {
     Json(v).into_response()
 }
-pub fn handle(app: &App, method: &Method, uri: &Uri, body: &[u8]) -> Response {
-    let Some(path) = decode(uri.path()) else {
-        return error(400, "invalid_path", "invalid URL encoding");
-    };
+pub fn handle(app: &App, method: &Method, uri: &Uri, path: &str, body: &[u8]) -> Response {
     let q = query(uri);
     let get = method == Method::GET || method == Method::HEAD;
     if path != "/api" && !path.starts_with("/api/") {
@@ -85,7 +82,12 @@ pub fn handle(app: &App, method: &Method, uri: &Uri, body: &[u8]) -> Response {
         if let Some((_, bytes)) = ASSETS.iter().find(|(n, _)| *n == name) {
             return files::response(name, bytes.to_vec());
         }
-        if name.starts_with("assets/") || name.rsplit('/').next().is_some_and(|n| n.contains('.')) {
+        let detail_route = name.split_once('/').is_some_and(|(route, _)| {
+            matches!(route, "issues" | "wiki" | "plans" | "requests" | "prompts")
+        });
+        if name.starts_with("assets/")
+            || (!detail_route && name.rsplit('/').next().is_some_and(|n| n.contains('.')))
+        {
             return error(404, "not_found", "asset not found");
         }
         return files::response(

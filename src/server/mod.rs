@@ -1,5 +1,8 @@
 //! Native HTTP adapter. Git and parsing effects stay off Tokio's reactor threads.
+mod admission;
 mod api;
+mod launch;
+pub use admission::Admission;
 mod files;
 mod mutations;
 mod wire;
@@ -11,7 +14,7 @@ use crate::{
 use axum::{
     Router,
     body::{Bytes, HttpBody},
-    extract::State,
+    extract::{FromRequest, Request, State},
     http::{Method, Uri},
     response::{
         IntoResponse, Response,
@@ -29,7 +32,10 @@ use std::{
 };
 use tokio::sync::{mpsc, watch};
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
+pub type IssueWriter =
+    fn(&Hub, &mut crate::ops::IssueMutation) -> Result<crate::gitops::MutationResult, Error>;
 pub struct App {
+    pub write_issue: IssueWriter,
     pub hub: Hub,
     pub project: String,
     pub index: RwLock<Index>,
@@ -49,6 +55,7 @@ impl App {
         let (reload, _) = watch::channel(0);
         let (shutdown, _) = watch::channel(false);
         Ok(Arc::new(Self {
+            write_issue: |hub, op| hub.mutate(op),
             hub,
             project,
             index: RwLock::new(index),
@@ -66,18 +73,29 @@ impl App {
         Ok(())
     }
 }
-pub fn router(app: Arc<App>) -> Router {
+pub fn router(app: Arc<App>, policy: Admission) -> Router {
     Router::new()
         .route("/api/events", get(events))
         .fallback(handle)
         .with_state(app)
+        .layer(axum::middleware::from_fn_with_state(
+            policy,
+            admission::admit,
+        ))
 }
 async fn handle(
     State(app): State<Arc<App>>,
     method: Method,
     uri: Uri,
-    body: Result<Bytes, axum::extract::rejection::BytesRejection>,
+    axum::Extension(path): axum::Extension<String>,
+    request: Request,
 ) -> Response {
+    let mut shutdown = app.shutdown.subscribe();
+    let body = tokio::select! {
+        biased;
+        _ = shutdown.wait_for(|stopped|*stopped) => return api::error(503,"shutting_down","server shutting down"),
+        body = Bytes::from_request(request,&app) => body,
+    };
     let body = match body {
         Ok(body) => body,
         Err(e) => return api::error(e.status().as_u16(), "invalid_body", &e.to_string()),
@@ -86,7 +104,7 @@ async fn handle(
     match tokio::task::spawn_blocking(move || {
         let _scope = crate::gitops::diagnostics::scope(app.hub.executor.policy.diagnostics, "http");
         let at = std::time::Instant::now();
-        let response = api::handle(&app, &method, &uri, &body);
+        let response = api::handle(&app, &method, &uri, &path, &body);
         crate::gitops::diagnostics::emit(
             app.hub.executor.policy.diagnostics,
             "operation",
@@ -190,8 +208,21 @@ pub fn watcher(app: Arc<App>, stop: Arc<AtomicBool>) -> Result<std::thread::Join
         }
     }))
 }
-pub fn run(hub: Hub, project: String, host: &str, port: &str) -> Result<(), Error> {
-    let address = format!("{host}:{port}");
+pub fn run(
+    hub: Hub,
+    project: String,
+    host: &str,
+    port: &str,
+    output: Option<&std::path::Path>,
+) -> Result<(), Error> {
+    let address = admission::bind_address(host, port)?;
+    if output.is_some()
+        && hub.git(&["rev-parse", "--is-inside-work-tree", "--show-prefix"])? != "true"
+    {
+        return Err(Error::new(
+            "the hub must be the Git worktree root for launch-file delivery".into(),
+        ));
+    }
     let app = App::new(hub, project)?;
     tokio::runtime::Runtime::new()
         .map_err(|e| Error::new(e.to_string()))?
@@ -199,19 +230,28 @@ pub fn run(hub: Hub, project: String, host: &str, port: &str) -> Result<(), Erro
             let listener = tokio::net::TcpListener::bind(&address)
                 .await
                 .map_err(|e| Error::new(e.to_string()))?;
+            let address = listener
+                .local_addr()
+                .map_err(|e| Error::new(e.to_string()))?;
+            let policy = Admission::new(address)?;
             let stop = Arc::new(AtomicBool::new(false));
             let watcher = watcher(app.clone(), stop.clone())?;
-            eprintln!("Serving http://{}", listener.local_addr().unwrap());
-            let shutdown_app = app.clone();
-            let result = axum::serve(listener, router(app.clone()))
-                .with_graceful_shutdown(async move {
-                    let mut term =
-                        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-                            .expect("install SIGTERM handler");
-                    tokio::select! { _ = tokio::signal::ctrl_c() => (), _ = term.recv() => () }
-                    shutdown_app.shutdown.send_replace(true);
-                })
-                .await;
+            let result = async {
+                use std::io::Write;
+                use tokio::signal::unix::{SignalKind, signal};
+                let mut term = signal(SignalKind::terminate())?;
+                let mut interrupt = signal(SignalKind::interrupt())?;
+                let _file = launch::deliver(output, &policy.launch_url(), &app.hub.dir)?;
+                writeln!(std::io::stderr().lock(), "Serving http://{address}")?;
+                let shutdown_app = app.clone();
+                axum::serve(listener, router(app.clone(), policy))
+                    .with_graceful_shutdown(async move {
+                        tokio::select! { _ = interrupt.recv() => (), _ = term.recv() => () }
+                        shutdown_app.shutdown.send_replace(true);
+                    })
+                    .await
+            }
+            .await;
             app.shutdown.send_replace(true);
             stop.store(true, Ordering::Relaxed);
             let _ = watcher.join();

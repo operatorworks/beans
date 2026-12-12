@@ -129,7 +129,7 @@ fn real_http_dependency_parent_child_cycle_validation_and_errors() {
             400,
         ),
         ("GET", "/api/projects/Bad%20Name/issues", "", 404),
-        ("GET", "/api/projects/../issues", "", 404),
+        ("GET", "/api/projects/../issues", "", 400),
     ] {
         let (code, _, body) = s.request(method, path, body);
         assert_eq!(code, status, "{path}: {body}");
@@ -144,12 +144,15 @@ fn real_http_dependency_parent_child_cycle_validation_and_errors() {
 fn real_http_docs_graph_search_assets_spa_and_head_security() {
     let f = Fixture::new();
     let s = Server::new(&f);
+    let (status, headers, _) = s.request("GET", "/wiki/projects/p/docs/release-1.2", "");
+    assert_eq!(status, 200);
+    assert!(headers.contains("text/html"));
     let page = s.ok("/api/docs/projects/p/docs/guide");
     let html = page["html"].as_str().unwrap();
     assert!(html.contains("/issues/p-aaaa"));
     assert!(html.contains("<mark>highlight</mark>"));
     assert!(html.contains("markdown-alert-note"));
-    assert!(html.contains("/api/assets/projects/p/docs/img.png"));
+    assert!(html.contains("data-bn-src=\"/api/assets/projects/p/docs/img.png\""));
     assert!(!html.contains("<script>"));
     assert!(!html.contains("href=\"javascript:"));
     assert!(!html.contains("src=\"data:"));
@@ -395,7 +398,7 @@ fn prompt_http_detail_issue_reverse_rendering_search_and_malformed_warning() {
         detail["html"]
             .as_str()
             .unwrap()
-            .contains("/api/assets/projects/p/docs/img.png")
+            .contains("data-bn-src=\"/api/assets/projects/p/docs/img.png\"")
     );
     assert!(!detail["html"].as_str().unwrap().contains("<script>"));
     assert!(

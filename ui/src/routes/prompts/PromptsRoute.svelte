@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { images } from '../../lib/images'
   import { api, PROMPT_STATUSES, type PromptDetail, type PromptStatus, type PromptSummary } from '../../lib/api'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import ErrorState from '../../lib/components/ErrorState.svelte'
@@ -124,7 +125,7 @@
       <!-- Server rendering sanitizes Markdown; clicks on known internal routes stay in the SPA. -->
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="rendered" onclick={(event) => handleRenderedContentClick(event, navigate)}>{@html detail.html}</div>
+      <div use:images={reloadKey} class="rendered" onclick={(event) => handleRenderedContentClick(event, navigate)}>{@html detail.html}</div>
     </section>
 
     <section class="detail-section">

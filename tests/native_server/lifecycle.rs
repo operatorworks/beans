@@ -36,19 +36,58 @@ fn real_http_external_watcher_sse_reconnect_heartbeat_and_shutdown() {
 #[test]
 fn native_server_startup_failure_and_signals_close_active_sse() {
     let f = Fixture::new();
+    let rejects_startup = |hub: &Path, port: &str, message: &str| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_bn"))
+            .env("BN_NO_UPDATE_CHECK", "1")
+            .env("BEANS_HOME", f.root.join("home"))
+            .current_dir(&f.root)
+            .arg("--hub")
+            .arg(hub)
+            .args(["serve", "--port", port, "--launch-url-file", "launch"])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(4);
+        while child.try_wait().unwrap().is_none() {
+            if Instant::now() >= until {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("expected startup refusal within deadline");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let output = child.wait_with_output().unwrap();
+        let diagnostic = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success());
+        assert!(diagnostic.to_ascii_lowercase().contains(message));
+        assert!(!diagnostic.contains("Serving "));
+        assert!(!f.root.join("launch").exists());
+    };
+    let nested = f.hub.join("nested");
+    fs::create_dir_all(nested.join(".git")).unwrap();
+    assert_eq!(git(&nested, &["rev-parse", "--show-prefix"]), "nested/");
+    rejects_startup(&nested, "0", "worktree root");
+    let other = f.root.join("other");
+    fs::create_dir(&other).unwrap();
+    git(
+        &f.hub,
+        &["config", "core.worktree", other.to_str().unwrap()],
+    );
+    rejects_startup(&f.hub, "0", "worktree root");
+    git(&f.hub, &["config", "--unset", "core.worktree"]);
     let occupied = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = occupied.local_addr().unwrap().port().to_string();
-    let output = Command::new(env!("CARGO_BIN_EXE_bn"))
-        .env("BN_NO_UPDATE_CHECK", "1")
-        .args(["--hub", f.hub.to_str().unwrap(), "serve", "--port", &port])
-        .env("BEANS_HOME", f.root.join("home"))
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
+    rejects_startup(
+        &f.hub,
+        &occupied.local_addr().unwrap().port().to_string(),
+        "address already in use",
+    );
     for signal in [libc::SIGINT, libc::SIGTERM] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         drop(listener);
+        let log = f.root.join("serve.log");
+        let out = f.root.join("serve.out");
         let mut child = Command::new(env!("CARGO_BIN_EXE_bn"))
             .env("BN_NO_UPDATE_CHECK", "1")
             .args([
@@ -56,17 +95,25 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
                 f.hub.to_str().unwrap(),
                 "--no-sync",
                 "serve",
+                "--launch-url-file",
+                "launch",
                 "--port",
                 &address.port().to_string(),
             ])
             .env("BEANS_HOME", f.root.join("home"))
             .current_dir(&f.root)
-            .stderr(std::process::Stdio::null())
+            .stderr(fs::File::create(&log).unwrap())
+            .stdout(fs::File::create(&out).unwrap())
             .spawn()
             .unwrap();
         let start = Instant::now();
         let mut stream = loop {
-            if let Ok(s) = TcpStream::connect(address) {
+            if fs::read_to_string(&log)
+                .unwrap()
+                .contains(&format!("Serving http://{address}\n"))
+                && fs::read_to_string(f.root.join("launch")).is_ok_and(|s| s.ends_with('\n'))
+                && let Ok(s) = TcpStream::connect(address)
+            {
                 break s;
             }
             assert!(start.elapsed() < Duration::from_secs(5));
@@ -75,15 +122,27 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         stream
             .set_read_timeout(Some(Duration::from_secs(3)))
             .unwrap();
+        let launch = fs::read_to_string(f.root.join("launch")).unwrap();
+        let token = launch.trim().split_once("#bn-token=").unwrap().1;
         write!(
             stream,
-            "GET /api/events HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            "GET /api/events HTTP/1.1\r\nHost: {address}\r\nX-Bn-Token: {token}\r\n\r\n"
         )
         .unwrap();
         let mut reader = BufReader::new(stream);
         let mut line = String::new();
         reader.read_line(&mut line).unwrap();
         assert!(line.contains("200"));
+        let before_upload = git(&f.hub, &["rev-parse", "HEAD"]);
+        let mut upload = TcpStream::connect(address).unwrap();
+        upload
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        write!(upload, "POST /api/projects/p/issues HTTP/1.1\r\nHost: {address}\r\nX-Bn-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: 100\r\nExpect: 100-continue\r\n\r\n").unwrap();
+        let mut pending = BufReader::new(upload);
+        line.clear();
+        pending.read_line(&mut line).unwrap();
+        assert!(line.contains("100 Continue"));
         unsafe {
             libc::kill(child.id() as i32, signal);
         }
@@ -98,7 +157,15 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
             }
             std::thread::sleep(Duration::from_millis(20));
         };
+        let mut response = String::new();
+        pending.read_to_string(&mut response).unwrap();
+        assert!(response.contains("503 Service Unavailable") && response.contains("shutting_down"));
+        assert_eq!(git(&f.hub, &["rev-parse", "HEAD"]), before_upload);
         assert!(status.success());
+        assert!(!f.root.join("launch").exists());
+        for stream in [&log, &out] {
+            assert!(!fs::read_to_string(stream).unwrap().contains(token));
+        }
         let mut remaining = String::new();
         reader.read_to_string(&mut remaining).unwrap();
     }

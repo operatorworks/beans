@@ -234,6 +234,8 @@ fn execute_configured(
             value(&m, "project"),
             &value(sub, "host"),
             &value(sub, "port"),
+            sub.get_one::<std::path::PathBuf>("launch-url-file")
+                .map(|p| p.as_path()),
         );
     }
     if name == "sync" {

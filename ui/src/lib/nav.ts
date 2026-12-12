@@ -36,7 +36,7 @@ export function isInterceptableContentLink(href: string): boolean {
   if (href.startsWith('/wiki/new')) {
     return false
   }
-	return href.startsWith('/issues/') || href.startsWith('/requests/') || href.startsWith('/prompts/') || href.startsWith('/wiki/') || href.startsWith('/search')
+	return href.startsWith('/plans/') || href.startsWith('/issues/') || href.startsWith('/requests/') || href.startsWith('/prompts/') || href.startsWith('/wiki/') || href.startsWith('/search')
 }
 
 /**

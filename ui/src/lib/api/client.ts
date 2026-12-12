@@ -1,3 +1,4 @@
+import { credential, rejectCredential } from '../session'
 import type {
   AddDependencyRequest,
   CreateIssueRequest,
@@ -41,6 +42,7 @@ export class ApiError extends Error {
 }
 
 export interface ApiClientOptions {
+  token?: () => string
   baseUrl?: string
   fetch?: typeof fetch
 }
@@ -55,10 +57,12 @@ interface RequestOptions {
 }
 
 export class ApiClient {
+  private readonly token: () => string
   private readonly baseUrl: string
   private readonly fetcher: typeof fetch
 
   constructor(options: ApiClientOptions = {}) {
+    this.token = options.token ?? credential
     this.baseUrl = trimTrailingSlash(options.baseUrl ?? '/api')
     this.fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
   }
@@ -221,7 +225,29 @@ export class ApiClient {
     })
   }
 
-  /** URL for the server-sent `reload` event stream; consumed via `new EventSource(...)`. */
+  async transport(destination: string, init: RequestInit): Promise<Response> {
+    const url = new URL(destination, location.origin)
+    if (url.origin !== location.origin || !url.pathname.startsWith('/api/') || url.username || url.password) {
+      throw new Error('Invalid API destination')
+    }
+    const token = this.token()
+    if (!token) throw new Error('Open the current launch URL')
+    const response = await this.fetcher(url.pathname + url.search, {
+      ...init, credentials: 'omit', redirect: 'error',
+      headers: (() => {
+        // Keep plain-object headers as objects; normalize Headers/tuples.
+        if (init.headers instanceof Headers || Array.isArray(init.headers)) {
+          const headers = new Headers(init.headers)
+          headers.set('X-Bn-Token', token)
+          return headers
+        }
+        return { ...init.headers, 'X-Bn-Token': token }
+      })(),
+    })
+    if (response.status === 401) rejectCredential(token)
+    return response
+  }
+
   eventsUrl(): string {
     return `${this.baseUrl}/events`
   }
@@ -229,11 +255,11 @@ export class ApiClient {
   private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const init: RequestInit = {
       method: options.method ?? 'GET',
-      headers: requestHeaders(options.body),
+      headers: requestHeaders(options.method),
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     }
     if (options.signal) init.signal = options.signal
-    const response = await this.fetcher(`${this.baseUrl}${path}${buildQuery(options.query)}`, init)
+    const response = await this.transport(`${this.baseUrl}${path}${buildQuery(options.query)}`, init)
 
     if (response.status === 204) {
       return undefined as T
@@ -276,8 +302,8 @@ function buildQuery(query: RequestOptions['query']): string {
   return encoded === '' ? '' : `?${encoded}`
 }
 
-function requestHeaders(body: unknown): HeadersInit {
-  if (body === undefined) {
+function requestHeaders(method?: string): HeadersInit {
+  if (!method || method === 'GET') {
     return { Accept: 'application/json' }
   }
   return {

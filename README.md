@@ -78,7 +78,7 @@ bn plan init "Add authentication" --output ./auth-plan
 bn plan validate ./auth-plan
 bn plan put ./auth-plan
 bn serve --host 127.0.0.1 --port 3000          # leave this running in its terminal
-# Open http://127.0.0.1:3000 in your browser; use a second terminal for bn prime.
+# Open the private launch URL printed in the terminal. Use a second terminal for bn prime.
 bn prime                                     # the rules, for agents
 ```
 
