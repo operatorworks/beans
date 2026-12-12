@@ -42,8 +42,8 @@ bn upgrade --check    # report only
 `bn upgrade` manages installer-installed binaries; `--version vX.Y.Z` installs
 a specific release. For official rollback, choose a known-good v0.5.1+ tag.
 Restart a running `bn serve` afterwards. It is unrelated to `bn update <id>`,
-which edits an issue. Remove
-bn with `rm "$HOME/.local/bin/bn"`.
+which edits an issue. Remove the default installer copy with
+`rm -f "$HOME/.local/bin/bn"`.
 
 For the complete app from source, clone `https://github.com/operatorworks/beans.git`
 and select the desired release tag or pushed candidate SHA. With Rust 1.98.1 and
@@ -102,7 +102,8 @@ Direct Cargo Git installation is a CLI-only alternative with the committed
 placeholder UI. For the v0.5.1 tag:
 
 ```bash
-BN_VERSION=v0.5.1 CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git --tag v0.5.1 --bin bn beans
+TAG=v0.5.1
+BN_VERSION="$TAG" CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git --tag "$TAG" --bin bn beans
 ```
 
 Use `make install` for the complete board/wiki.

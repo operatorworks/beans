@@ -76,7 +76,7 @@ class ManifestTests(TempCase):
     def test_manifest_fields_and_digests(self):
         import hashlib
 
-        text = self.generate()
+        text = self.generate("https://github.com/operatorworks/beans/releases")
         data = json.loads(text)
         self.assertEqual(tuple(data), KEYS)
         self.assertEqual(data["schema"], 1)
@@ -86,18 +86,11 @@ class ManifestTests(TempCase):
         self.assertEqual(tuple(data["sha256"]), TARGETS)
         for i, t in enumerate(TARGETS):
             self.assertEqual(
-                data["assets"][t], "https://example.test/releases/download/v1.2.3/bn-" + t
+                data["assets"][t], "https://github.com/operatorworks/beans/releases/download/v1.2.3/bn-" + t
             )
             want = hashlib.sha256(("binary %d\n" % i).encode()).hexdigest()
             self.assertEqual(data["sha256"][t], want)
         self.assertTrue(text.endswith("}\n"))
-
-    def test_new_origin_manifest(self):
-        base = "https://github.com/operatorworks/beans/releases"
-        data = json.loads(self.generate(base))
-        self.assertEqual(data["assets"], {
-            t: base + "/download/v1.2.3/bn-" + t for t in TARGETS
-        })
 
     def test_manifest_line_shape(self):
         lines = self.generate().split("\n")

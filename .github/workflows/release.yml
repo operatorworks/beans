@@ -209,7 +209,7 @@ jobs:
           rust = Path('src/upgrade/mod.rs').read_text()
           installer = Path('distribution/install.sh').read_text()
           rust_default = re.search(r'DEFAULT_BASE_URL:\s*&str\s*=\s*"([^"]+)"', rust)
-          installer_default = re.search(r"""^default_base=(["'])(.*?)\1$""", installer, re.M)
+          installer_default = re.search(r"""^[ \t]*default_base=(["'])(.*?)\1(?:[ \t]+#.*)?[ \t]*$""", installer, re.M)
           assert rust_default and rust_default.group(1) == base, 'Rust release default differs'
           assert installer_default and installer_default.group(2) == base, 'Installer release default differs'
           manifest = json.loads(Path('release/bn-manifest.json').read_text())

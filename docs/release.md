@@ -56,8 +56,7 @@ Only official GitHub manifests from v0.5.1+ work with the current default origin
 v0.3.0–v0.5.0 assets, manifests and tags remain unchanged; their manifest URLs
 use the retired origin. They are not valid latest fallbacks.
 
-See [all install paths](../README.md#install) for latest/pinned installers,
-exact-base file mirrors, full source installs and CLI-only Cargo Git installs.
+See the [installation instructions](../README.md#install).
 ### Cargo Git candidate check
 
 Before publication validate Cargo Git against the pushed candidate revision.

@@ -30,14 +30,14 @@ jobs:
           set -euo pipefail
           retired_owner=mattsp1290
           repository=beans
-          historical_plans=.agents/plans/
+          plan_exclude=":(exclude).agents/plans/**"
           historical_export=tests/fixtures/native-baseline/cmd/bn/testdata/beans_export_2026-09-10.jsonl
           # Immutable historical issue export; preserve authored bytes and provenance SHA-256.
           # This exact path alone is exempt; all other fixtures remain guarded.
           # Check the same tracked blobs as git grep; git grep skips symlinks.
-          python3 -S - "$retired_owner/$repository" "$historical_export" "$historical_plans" <<'PYTHON'
+          python3 -S - "$retired_owner/$repository" "$historical_export" "$plan_exclude" <<'PYTHON'
           import hashlib, subprocess, sys
-          needle, historical, plans = (arg.encode() for arg in sys.argv[1:])
+          needle, historical, plan_exclude = (arg.encode() for arg in sys.argv[1:])
           def git(*args):
               try:
                   return subprocess.check_output(['git', *args])
@@ -45,7 +45,7 @@ jobs:
                   print('::error::Tracked repository scan failed')
                   sys.exit(error.returncode)
           entries = []
-          for entry in git('ls-files', '--stage', '-z').split(b'\0'):
+          for entry in git('ls-files', '--stage', '-z', '--', '.', plan_exclude).split(b'\0'):
               if entry:
                   metadata, path = entry.split(b'\t', 1)
                   mode, blob, stage = metadata.split()
@@ -59,13 +59,13 @@ jobs:
               print('::error::Historical export differs from its immutable provenance digest')
               sys.exit(1)
           for path, mode, blob, stage in entries:
-              if mode == b'120000' and not path.startswith(plans):
+              if mode == b'120000':
                   if needle.lower() in git('cat-file', 'blob', blob).lower():
                       print(path.decode(errors='backslashreplace') + ':1: retired repository in symlink target')
                       sys.exit(1)
           PYTHON
           if git grep --cached -n -i -F "$retired_owner/$repository" -- . \
-            ":(exclude)${historical_plans}**" ":(exclude)$historical_export"; then
+            "$plan_exclude" ":(exclude)$historical_export"; then
             echo '::error::Retired repository reference found'
             exit 1
           else

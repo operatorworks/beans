@@ -242,8 +242,9 @@ build `vA.B.C-N-g<sha>` upgrade only when the latest release is greater than
 `A.B.C`. A build with no release version (`dev`, a bare commit) cannot be
 compared: `upgrade` fails and names `bn upgrade --force`, and `--check` reports
 `update_available: true`. Binaries under `$CARGO_HOME/bin`, `$HOME/.cargo/bin`
-or a Cargo `target/{debug,release}` directory are refused unless forced; use
-`make install` for those. Custom install roots outside these recognized paths
+or a Cargo `target/{debug,release}` build tree, including
+`target/<target>/{debug,release}`, are refused unless forced; use `make install`
+for those. Custom install roots outside these recognized paths
 are not protected by this heuristic.
 
 Plain output is one line per event, such as `bn v0.5.1 is up to date`,
@@ -257,9 +258,8 @@ installer. An empty or unset override selects that default. It must start with
 `https://` or `file://`, and every asset URL in a manifest must equal `<base>/download/<tag>/bn-<target>` exactly. See
 [release.md](release.md) for the manifest and the installer.
 
-Official GitHub installation requires v0.5.1+ release manifests. See [README install paths](../README.md#install)
-for latest and pinned installers, exact-base file mirrors, full `make install`
-(Rust 1.98.1 and Node 24), and CLI-only Cargo Git installs with placeholder UI.
+Official GitHub installation requires v0.5.1+ release manifests. See the
+[installation instructions](../README.md#install) for release, mirror and source paths.
 
 ## Shell and browser integration
 
