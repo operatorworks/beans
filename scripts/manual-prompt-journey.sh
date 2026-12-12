@@ -27,6 +27,8 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
+umask 077
+export GIT_ALLOW_PROTOCOL=file BN_NO_UPDATE_CHECK=1 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 export GIT_TERMINAL_PROMPT=0
 export GIT_AUTHOR_NAME='Prompt Journey'
 export GIT_AUTHOR_EMAIL='prompt-journey@example.invalid'
@@ -127,21 +129,25 @@ PY
 
 # Exercise exact read projections, the derived issue relationship, and every
 # mutation method's read-only guard before JSON decoding.
-PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
 env -u BEANS_HUB -u BN_CONFIG BEANS_HOME="$COORD_HOME" BEANS_PROJECT="$PROJECT" BN_ACTOR=coordinator \
-  "$BIN" serve --host 127.0.0.1 --port "$PORT" >"$TMP/server.log" 2>&1 &
+  "$BIN" serve --host 127.0.0.1 --port 0 --launch-url-file "$TMP/launch" >"$TMP/server.log" 2>&1 &
 SERVER_PID=$!
+api_curl() { curl --noproxy '*' --max-time 4 -H "@$TMP/header" -H "Content-Type: application/json" "$@"; }
 ready=false
 _n=0
 while [ "$_n" -lt 100 ]; do
-  if curl -fsS "http://127.0.0.1:$PORT/api/health" >"$TMP/health.json" 2>/dev/null; then ready=true; break; fi
+  url=$(sed -n 's/^Serving //p' "$TMP/server.log")
+  if [ -n "$url" ] && [ -s "$TMP/launch" ]; then
+    sed -n 's/^.*#bn-token=\([0-9a-f]\{64\}\)$/X-Bn-Token: \1/p' "$TMP/launch" >"$TMP/header"
+  fi
+  if [ -s "$TMP/header" ] && api_curl -fsS "$url/api/health" >"$TMP/health.json" 2>/dev/null; then ready=true; break; fi
   sleep 0.05
   _n=$((_n + 1))
 done
-[ "$ready" = true ] || { printf 'server did not become ready\n' >&2; python3 -c 'import sys; print(open(sys.argv[1]).read(), end="", file=sys.stderr)' "$TMP/server.log"; exit 1; }
-curl -fsS "http://127.0.0.1:$PORT/api/projects/$PROJECT/prompts?status=completed" >"$TMP/prompts.json"
-curl -fsS "http://127.0.0.1:$PORT/api/prompts/$prompt_id" >"$TMP/prompt.json"
-curl -fsS "http://127.0.0.1:$PORT/api/issues/$issue_id" >"$TMP/issue.json"
+[ "$ready" = true ] || { printf 'server did not become ready\n' >&2; exit 1; }
+api_curl -fsS "$url/api/projects/$PROJECT/prompts?status=completed" >"$TMP/prompts.json"
+api_curl -fsS "$url/api/prompts/$prompt_id" >"$TMP/prompt.json"
+api_curl -fsS "$url/api/issues/$issue_id" >"$TMP/issue.json"
 PROMPTS="$TMP/prompts.json" PROMPT="$TMP/prompt.json" ISSUE="$TMP/issue.json" PROMPT_ID="$prompt_id" python3 - <<'PY'
 import json, os
 rows = json.load(open(os.environ['PROMPTS']))
@@ -155,7 +161,7 @@ assert all(link.get('note_kind') != 'prompt' for link in issue['backlinks'])
 PY
 for method in POST PATCH DELETE; do
   for route in "/api/projects/$PROJECT/prompts" "/api/prompts/$prompt_id"; do
-    code=$(curl -sS -o "$TMP/readonly.json" -w '%{http_code}' -X "$method" --data-binary '{' "http://127.0.0.1:$PORT$route")
+    code=$(api_curl -sS -o "$TMP/readonly.json" -w '%{http_code}' -X "$method" --data-binary '{' "$url$route")
     [ "$code" = 405 ]
     python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert v == {"error":{"code":"method_not_allowed","message":"resource is read-only"}}' "$TMP/readonly.json"
   done

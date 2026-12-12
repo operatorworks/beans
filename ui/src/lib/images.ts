@@ -1,0 +1,43 @@
+import { api } from './api'
+
+export function images(node: HTMLElement) {
+  const entries = new Map<HTMLImageElement, { abort: AbortController; url?: string }>()
+  function release(image: HTMLImageElement) {
+    const entry = entries.get(image)!
+    entry.abort.abort()
+    if (entry.url) URL.revokeObjectURL(entry.url)
+    entries.delete(image)
+  }
+  async function load(image: HTMLImageElement, url: URL) {
+    const entry = { abort: new AbortController(), url: '' }
+    entries.set(image, entry)
+    try {
+      const response = await api.transport(url.href, { signal: entry.abort.signal })
+      if (!response.ok) return
+      const blob = await response.blob()
+      if (entry.abort.signal.aborted || !node.contains(image)) return
+      if (blob.type === 'image/svg+xml') {
+        const reader = new FileReader()
+        reader.onload = () => {
+          if (!entry.abort.signal.aborted && node.contains(image)) image.src = String(reader.result)
+        }
+        reader.readAsDataURL(blob)
+      } else if (['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/x-icon'].includes(blob.type)) {
+        entry.url = URL.createObjectURL(blob)
+        image.src = entry.url
+      }
+    } catch { /* Keep alt text for unavailable images. */ }
+  }
+  function update() {
+    for (const image of entries.keys()) if (!node.contains(image)) release(image)
+    for (const image of node.querySelectorAll<HTMLImageElement>('img[data-bn-src]')) {
+      if (entries.has(image)) continue
+      const url = URL.parse(image.dataset.bnSrc!, location.origin)
+      if (url?.origin === location.origin && url.pathname.startsWith('/api/assets/')) void load(image, url)
+    }
+  }
+  const observer = new MutationObserver(update)
+  observer.observe(node, { childList: true, subtree: true })
+  update()
+  return { destroy() { observer.disconnect(); for (const image of entries.keys()) release(image) } }
+}

@@ -10,8 +10,7 @@ npm ci
 npm run dev
 ```
 
-The Vite dev server proxies `/api` to `http://127.0.0.1:7777` (`bn serve`)
-by default. Set `VITE_API_PROXY_TARGET` to point at a different address.
+For live backend testing, run `make release-build` at the repository root, start `bin/bn serve` and open its private launch URL. This serves the bundle and API from the same origin.
 
 ## Checks
 

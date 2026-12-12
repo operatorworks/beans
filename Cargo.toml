@@ -35,11 +35,14 @@ tokio = { version = "=1.53.1", features = ["rt-multi-thread", "macros", "signal"
 comrak = { version = "=0.55.0", default-features = false }
 notify = "=8.2.0"
 getrandom = "=0.4.3"
+subtle = "=2.6.1"
+rustix = { version = "=1.1.5", features = ["fs", "process"] }
 libc = "=0.2.189"
 time = { version = "=0.3.55", features = ["formatting", "parsing", "serde", "large-dates"] }
 sha2 = "=0.11.0"
 
 [dev-dependencies]
+tower = { version = "=0.5.3", features = ["util"] }
 clap_mangen = "0.2.31"
 proptest = "=1.11.0"
 stateright = "=0.31.0"

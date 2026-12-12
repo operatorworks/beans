@@ -49,6 +49,8 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         drop(listener);
+        let log = f.root.join("serve.log");
+        let out = f.root.join("serve.out");
         let mut child = Command::new(env!("CARGO_BIN_EXE_bn"))
             .env("BN_NO_UPDATE_CHECK", "1")
             .args([
@@ -56,17 +58,25 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
                 f.hub.to_str().unwrap(),
                 "--no-sync",
                 "serve",
+                "--launch-url-file",
+                "launch",
                 "--port",
                 &address.port().to_string(),
             ])
             .env("BEANS_HOME", f.root.join("home"))
             .current_dir(&f.root)
-            .stderr(std::process::Stdio::null())
+            .stderr(fs::File::create(&log).unwrap())
+            .stdout(fs::File::create(&out).unwrap())
             .spawn()
             .unwrap();
         let start = Instant::now();
         let mut stream = loop {
-            if let Ok(s) = TcpStream::connect(address) {
+            if fs::read_to_string(&log)
+                .unwrap()
+                .contains(&format!("Serving http://{address}\n"))
+                && fs::read_to_string(f.root.join("launch")).is_ok_and(|s| s.ends_with('\n'))
+                && let Ok(s) = TcpStream::connect(address)
+            {
                 break s;
             }
             assert!(start.elapsed() < Duration::from_secs(5));
@@ -75,9 +85,11 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         stream
             .set_read_timeout(Some(Duration::from_secs(3)))
             .unwrap();
+        let launch = fs::read_to_string(f.root.join("launch")).unwrap();
+        let token = launch.trim().split_once("#bn-token=").unwrap().1;
         write!(
             stream,
-            "GET /api/events HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            "GET /api/events HTTP/1.1\r\nHost: {address}\r\nX-Bn-Token: {token}\r\n\r\n"
         )
         .unwrap();
         let mut reader = BufReader::new(stream);
@@ -99,6 +111,10 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
             std::thread::sleep(Duration::from_millis(20));
         };
         assert!(status.success());
+        assert!(!f.root.join("launch").exists());
+        for stream in [&log, &out] {
+            assert!(!fs::read_to_string(stream).unwrap().contains(token));
+        }
         let mut remaining = String::new();
         reader.read_to_string(&mut remaining).unwrap();
     }

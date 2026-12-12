@@ -36,6 +36,8 @@ main() {
   trap 'exit 1' INT TERM HUP
   work=$(mktemp -d)
 
+  umask 077
+  export BN_NO_UPDATE_CHECK=1 GIT_ALLOW_PROTOCOL=file GIT_CONFIG_NOSYSTEM=1
   mkdir "$work/home"
   export HOME="$work/home"
   export BEANS_HOME="$work/beans"
@@ -55,21 +57,25 @@ main() {
   "$bn" init "$work/remote.git" >/dev/null || fail "bn init failed"
 
   # Port 0 lets the kernel choose; bn prints the bound address on stderr.
-  "$bn" serve --port 0 2>"$work/serve.log" &
+  "$bn" serve --port 0 --launch-url-file "$work/launch" 2>"$work/serve.log" &
   pid=$!
   body=
   tries=0
   while [ "$tries" -lt 20 ]; do
     url=$(sed -n 's/^Serving //p' "$work/serve.log")
-    if [ -n "$url" ] && body=$(curl -fsS --max-time 5 --url "$url/"); then
-      break
+    if [ -n "$url" ] && [ -s "$work/launch" ]; then
+      sed -n 's/^.*#bn-token=\([0-9a-f]\{64\}\)$/X-Bn-Token: \1/p' "$work/launch" >"$work/header"
+      if curl --noproxy '*' -fsS --max-time 3 -H "@$work/header" "$url/api/health" >/dev/null &&
+        body=$(curl --noproxy '*' -fsS --max-time 3 "$url/"); then
+        break
+      fi
     fi
-    kill -0 "$pid" 2>/dev/null || fail "bn serve exited: $(cat "$work/serve.log")"
+    kill -0 "$pid" 2>/dev/null || fail "bn serve exited"
     tries=$((tries + 1))
     sleep 1
   done
 
-  [ -n "$body" ] || fail "bn serve did not answer within 20 seconds: $(cat "$work/serve.log")"
+  [ -n "$body" ] || fail "bn serve did not answer within 20 seconds"
   case $body in
     *"The UI has not been built into this binary"*)
       fail "the binary embeds the placeholder UI, not the built app"

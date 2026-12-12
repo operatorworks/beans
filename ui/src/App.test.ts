@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.svelte'
 import { api, type PromptDetail } from './lib/api'
 
@@ -12,10 +12,9 @@ const prompt: PromptDetail = {
   toc: [], backlinks: [], outlinks: [], log: [], issue: null,
 }
 
-class FakeEventSource {
-  addEventListener() {}
-  close() {}
-}
+beforeEach(() => {
+  vi.spyOn(api, 'transport').mockResolvedValue(new Response(null, { status: 401 }))
+})
 
 afterEach(() => {
   cleanup()
@@ -27,7 +26,6 @@ afterEach(() => {
 describe('App prompt deep links', () => {
   it('renders prompt detail directly from a /prompts/:id location', async () => {
     window.history.replaceState({}, '', '/prompts/beans-p-a1')
-    vi.stubGlobal('EventSource', FakeEventSource)
     vi.spyOn(api, 'listProjects').mockResolvedValue([])
     vi.spyOn(api, 'getPrompt').mockResolvedValue(prompt)
 
@@ -41,7 +39,6 @@ describe('App prompt deep links', () => {
   it('routes a rendered prompt link with a fragment without treating the hash as part of the id', async () => {
     const linked = { ...prompt, id: 'beans-p-b2', title: 'Linked prompt', html: '<h2 id="steps">Steps</h2>' }
     window.history.replaceState({}, '', '/prompts/beans-p-a1')
-    vi.stubGlobal('EventSource', FakeEventSource)
     vi.spyOn(api, 'listProjects').mockResolvedValue([])
     vi.spyOn(api, 'getPrompt').mockImplementation(async (id) => id === linked.id ? linked : {
       ...prompt,
@@ -59,7 +56,6 @@ describe('App prompt deep links', () => {
 
   it('keeps query and fragment separate during rendered navigation and popstate', async () => {
     window.history.replaceState({}, '', '/prompts/beans-p-a1')
-    vi.stubGlobal('EventSource', FakeEventSource)
     vi.spyOn(api, 'listProjects').mockResolvedValue([])
     vi.spyOn(api, 'getPrompt').mockResolvedValue({
       ...prompt,
@@ -90,7 +86,6 @@ describe('App malformed prompt paths', () => {
     '/prompts/beans-p-a1/more',
   ])('shows a prompt-specific not-found state for %s without loading issues', async (path) => {
     window.history.replaceState({}, '', path)
-    vi.stubGlobal('EventSource', FakeEventSource)
     vi.spyOn(api, 'listProjects').mockResolvedValue([])
     const getPrompt = vi.spyOn(api, 'getPrompt').mockResolvedValue(prompt)
     const listIssues = vi.spyOn(api, 'listIssues').mockResolvedValue([])
@@ -105,4 +100,23 @@ describe('App malformed prompt paths', () => {
       expect(listIssues).not.toHaveBeenCalled()
     })
   })
+})
+
+it('cancels the subscription on unmount and starts a fresh stream on remount', async () => {
+  window.history.replaceState({}, '', '/prompts/beans-p-a1')
+  vi.spyOn(api, 'listProjects').mockResolvedValue([])
+  vi.spyOn(api, 'getPrompt').mockResolvedValue(prompt)
+  const streams = vi.mocked(api.transport).mockImplementation(async () =>
+    new Response(new ReadableStream(), { headers: { 'content-type': 'text/event-stream' } }))
+  const first = render(App)
+  await waitFor(() => expect(streams).toHaveBeenCalledTimes(1))
+  const firstSignal = streams.mock.calls[0][1].signal!
+  first.unmount()
+  expect(firstSignal.aborted).toBe(true)
+  const second = render(App)
+  await waitFor(() => expect(streams).toHaveBeenCalledTimes(2))
+  const secondSignal = streams.mock.calls[1][1].signal!
+  expect(secondSignal.aborted).toBe(false)
+  second.unmount()
+  expect(secondSignal.aborted).toBe(true)
 })

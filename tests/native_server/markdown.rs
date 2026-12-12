@@ -151,7 +151,7 @@ fn every_authored_markdown_fixture_has_native_semantic_assertions() {
         (
             "embed-image-space",
             &[
-                "/api/assets/docs/my%20image.PNG",
+                "data-bn-src=\"/api/assets/docs/my%20image.PNG\"",
                 "alt=\"my image.PNG\"",
                 "/search?q=tag%2Fwith",
                 " space",
@@ -160,7 +160,10 @@ fn every_authored_markdown_fixture_has_native_semantic_assertions() {
         ),
         (
             "embed-image",
-            &["/api/assets/projects/p/docs/img.png", "alt=\"img.png\""],
+            &[
+                "data-bn-src=\"/api/assets/projects/p/docs/img.png\"",
+                "alt=\"img.png\"",
+            ],
             &[],
         ),
         (

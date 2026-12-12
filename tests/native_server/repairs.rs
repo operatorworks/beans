@@ -134,7 +134,7 @@ fn http_local_markdown_images_decode_once_and_fetch_indexed_space_paths() {
     let page = server.ok("/api/docs/projects/p/docs/space-images");
     let html = page["html"].as_str().unwrap();
     assert_eq!(
-        html.matches("src=\"/api/assets/projects/p/docs/my%20image.png\"")
+        html.matches("data-bn-src=\"/api/assets/projects/p/docs/my%20image.png\"")
             .count(),
         2,
         "{html}"
@@ -149,6 +149,7 @@ fn http_local_markdown_images_decode_once_and_fetch_indexed_space_paths() {
             .next()
             .unwrap();
         if attributes.contains("alt=\"Encoded\"") || attributes.contains("alt=\"Angle\"") {
+            assert!(!attributes.contains(" src="));
             let (status, headers, body) = server.request("GET", destination, "");
             assert_eq!(status, 200);
             assert!(headers.contains("image/png"));

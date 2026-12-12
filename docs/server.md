@@ -7,12 +7,35 @@
 ```sh
 make release-build
 bin/bn --hub /path/to/hub --project example serve --host 127.0.0.1 --port 3000
-# Open http://127.0.0.1:3000 in your browser.
+# Open the private launch URL printed on the terminal.
 ```
 
 `make release-build` and `make install` build the complete UI before compilation. For direct installation, run `make ui-install ui-build` then `cargo install --locked --path .`. `build.rs` embeds every current `ui/dist` file without invoking Node; the installed executable serves those bytes even if the build directory is absent. Plain `make build` can embed the committed placeholder without Node. A placeholder build does not provide the complete app. Restore the committed `ui/dist/index.html` after validation and never commit generated assets. See [release.md](release.md).
 
-`serve` accepts `--host` (default `127.0.0.1`) and `--port` (default `3000`) alongside global CLI flags. `--hub`, `--project`, `--actor`, `--branch` and `--no-sync` retain their [CLI meanings](cli.md). The server reports its bound URL and stays in the foreground. It does not support `--open`; open the URL yourself, including when forwarding a headless session. The server has no authentication layer; access to the listener grants its configured read and issue-mutation access. The default binding is loopback. Binding or watcher initialization failures exit unsuccessfully. SIGINT and SIGTERM close SSE producers, drain HTTP and stop the watcher.
+The listener accepts `localhost`, `127.0.0.1`, and IPv6 loopback. Port zero selects a free port. Use an explicit port other than 80. Every launch rotates the credential. Open the current launch URL after a restart or 401. The UI removes its fragment and keeps the token in tab session storage. Duplicating a tab can copy this storage.
+
+For a headless session, create a private directory and run the server in the foreground.
+
+```sh
+private_dir=$(mktemp -d)
+bn serve --port 0 --launch-url-file "$private_dir/launch"
+```
+
+After the credential-free Serving message appears, a native client can read the launch file privately. This example takes the launch file path as its only argument and prints the health status code.
+
+```python
+import http.client, pathlib, sys, urllib.parse
+url = urllib.parse.urlsplit(pathlib.Path(sys.argv[1]).read_text().strip())
+headers = {"X-Bn-Token": url.fragment.removeprefix("bn-token=")}
+conn = http.client.HTTPConnection(url.hostname, url.port, timeout=5)
+conn.request("GET", "/api/health", headers=headers)
+print(conn.getresponse().status)
+conn.close()
+```
+
+Send the same header for events and direct asset reads. The UI uses authenticated streaming fetch for SSE and loads images through authenticated requests. Opening a protected image URL directly requires a client that supplies the header. Send `Content-Type: application/json` on POST, PUT, PATCH and DELETE, including a bodyless issue reopen or dependency removal. Authority, browser provenance, credential and media type failures return 421, 403, 401 and 415 respectively. OPTIONS returns 405 after provenance checks. The server sends no CORS grants.
+
+SIGINT and SIGTERM drain HTTP and remove the launch file. After forced termination, remove the stale file in the private directory before restarting.
 
 ## HTTP routes and wire values
 

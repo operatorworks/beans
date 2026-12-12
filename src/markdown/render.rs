@@ -17,6 +17,15 @@ struct RenderState {
     toc: Vec<TocEntry>,
 }
 comrak::create_formatter!(NativeFormatter<RenderState>, {
+    NodeValue::Image(ref link) => |context, node, entering| {
+        if !link.url.starts_with("/api/assets/") {
+            return comrak::html::format_node_default(context, node, entering);
+        }
+        if entering {
+            write!(context, "<img data-bn-src=\"{}\" alt=\"{}\" />", escape(&link.url), escape(&node.collect_text()))?;
+        }
+        return Ok(comrak::html::ChildRendering::Skip);
+    },
     NodeValue::Heading(ref heading) => |context, node, entering| {
         let rendering = comrak::html::format_node_default(context, node, entering)?;
         if entering && let Some(id) = &context.current_anchorized_id {
@@ -427,7 +436,7 @@ fn expand_embeds<'a>(
             let (html, block) = if let Some(asset) = asset(index, path, target) {
                 (
                     format!(
-                        "<img class=\"embed\" src=\"/api/assets/{}\" alt=\"{}\" />",
+                        "<img class=\"embed\" data-bn-src=\"/api/assets/{}\" alt=\"{}\" />",
                         encode(&asset),
                         escape(label)
                     ),

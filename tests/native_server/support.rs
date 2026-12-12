@@ -1,6 +1,6 @@
 use beans::{
     gitops::Hub,
-    server::{App, router, watcher},
+    server::{Admission,App, router, watcher},
 };
 use serde_json::{Value, json};
 use std::{
@@ -43,6 +43,8 @@ impl Fixture {
             std::process::id(),
             u64::from_ne_bytes(random)
         ));
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
         let hub = root.join("hub");
         fs::create_dir_all(&hub).unwrap();
         git(&hub, &["init", "-q", "--initial-branch=main"]);
@@ -119,6 +121,7 @@ impl Drop for Fixture {
     }
 }
 struct Server {
+    token: String,
     address: SocketAddr,
     app: Arc<App>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -135,6 +138,8 @@ impl Server {
         let address = listener.local_addr().unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let watcher = watcher(app.clone(), stop.clone()).unwrap();
+        let policy=Admission::new(address).unwrap();
+        let token=policy.launch_url().split_once("#bn-token=").unwrap().1.to_owned();
         let server_app = app.clone();
         let thread = std::thread::spawn(move || {
             tokio::runtime::Runtime::new()
@@ -143,7 +148,7 @@ impl Server {
                     let mut shutdown = server_app.shutdown.subscribe();
                     axum::serve(
                         tokio::net::TcpListener::from_std(listener).unwrap(),
-                        router(server_app),
+                        router(server_app,policy),
                     )
                     .with_graceful_shutdown(async move {
                         while !*shutdown.borrow() {
@@ -157,7 +162,7 @@ impl Server {
                 });
         });
         Self {
-            address,
+            token,address,
             app,
             thread: Some(thread),
             stop,
@@ -165,11 +170,13 @@ impl Server {
         }
     }
     fn request(&self, method: &str, path: &str, body: &str) -> (u16, String, String) {
+        let headers=format!("Host: {}\r\nX-Bn-Token: {}\r\nContent-Type: application/json\r\n", self.address, self.token);
+        self.raw(method,path,&headers,body)
+    }
+    fn raw(&self,method:&str,path:&str,headers:&str,body:&str)->(u16,String,String){
         let mut stream = TcpStream::connect(self.address).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
-        write!(stream,"{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        write!(stream,"{method} {path} HTTP/1.1\r\n{headers}Connection: close\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
         let mut response = String::new();
         stream.read_to_string(&mut response).unwrap();
         let (headers, body) = response.split_once("\r\n\r\n").unwrap();
@@ -201,7 +208,7 @@ impl Server {
             .unwrap();
         write!(
             stream,
-            "GET /api/events HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            "GET /api/events HTTP/1.1\r\nHost: {}\r\nX-Bn-Token: {}\r\n\r\n", self.address,self.token
         )
         .unwrap();
         let mut reader = BufReader::new(stream);
