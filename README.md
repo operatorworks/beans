@@ -58,11 +58,12 @@ cargo install --locked --path .
 `make release-build` and `make install` embed the complete board and wiki.
 Prebuilt binaries are published on
 [GitHub Releases](https://github.com/operatorworks/beans/releases); no package
-registry release exists. `bn upgrade` refuses Cargo-installed and build-tree
-binaries unless forced; rebuild those from source.
+registry release exists. `bn upgrade` protects recognized Cargo bin directories and build-tree paths
+unless forced; rebuild source installations to update them. Custom install roots
+can fall outside this path detection.
 
-Manifest-based installs and upgrades require **v0.5.1 or newer**. Earlier
-release manifests contain retired-origin URLs and cannot be used by the current
+Official GitHub manifest installs and upgrades require **v0.5.1 or newer**. Earlier
+official release manifests contain retired-origin URLs and cannot be used by the current
 installer/updater. Keep those historical assets unchanged.
 
 For a pinned install, download the installer above to `install.sh`, then run
@@ -83,7 +84,8 @@ BN_VERSION=v0.5.1 CARGO_BUILD_JOBS=4 cargo install --locked --git https://github
 ```
 
 Use `make install` for the complete board/wiki. Maintain source/Cargo installs
-by rebuilding from source; ordinary `bn upgrade` refuses them unless forced.
+by rebuilding from source. The recognized Cargo bin directories are
+`$CARGO_HOME/bin` and `$HOME/.cargo/bin`.
 
 ## Quick start
 

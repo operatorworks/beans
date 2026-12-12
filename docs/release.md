@@ -52,7 +52,7 @@ string.
 The manifest and the binaries share one origin, so the digest detects
 corruption, not a compromised release. Artifact attestations are not produced.
 
-Only v0.5.1+ manifests work with the current installer and updater. Historical
+Only official GitHub manifests from v0.5.1+ work with the current default origin. Historical
 v0.3.0–v0.5.0 assets, manifests and tags remain unchanged; their manifest URLs
 use the retired origin. They are not valid latest fallbacks.
 

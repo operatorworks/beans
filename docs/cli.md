@@ -245,8 +245,8 @@ compared: `upgrade` fails and names `bn upgrade --force`, and `--check` reports
 or a Cargo `target/{debug,release}` directory are refused unless forced; use
 `make install` for those.
 
-Plain output is one line per event, such as `bn v0.3.0 is up to date`,
-`upgrading bn v0.3.0 -> v0.4.0` and `installed bn v0.4.0 at <path>`. `--json`
+Plain output is one line per event, such as `bn v0.5.1 is up to date`,
+`upgrading bn v0.5.0 -> v0.5.1` and `installed bn v0.5.1 at <path>`. `--json`
 prints one object with `current`, `latest`, `target`, `path`,
 `update_available` and `upgraded`; with `--version`, `latest` is the pinned tag. Other global flags are accepted and ignored.
 
@@ -256,7 +256,7 @@ installer. It must start with `https://` or `file://`, and every asset URL in a
 manifest must equal `<base>/download/<tag>/bn-<target>` exactly. See
 [release.md](release.md) for the manifest and the installer.
 
-Installation requires v0.5.1+ manifests. See [README install paths](../README.md#install)
+Official GitHub installation requires v0.5.1+ release manifests. See [README install paths](../README.md#install)
 for latest and pinned installers, exact-base file mirrors, full `make install`
 (Rust 1.98.1 and Node 24), and CLI-only Cargo Git installs with placeholder UI.
 Source/Cargo installations use source rebuilds for updates. Empty or unset

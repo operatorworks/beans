@@ -3,7 +3,7 @@
 #
 # Environment:
 #   BN_INSTALL_DIR        destination directory
-#   BN_INSTALL_VERSION    release tag such as v0.3.0 (default: latest)
+#   BN_INSTALL_VERSION    release tag such as v0.5.1 (default: latest)
 #   BN_RELEASE_BASE_URL   release base URL, https:// or file://
 set -eu
 

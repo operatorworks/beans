@@ -201,8 +201,8 @@ jobs:
           cat release/bn-manifest.json
       - name: Require matching release origins and asset URLs
         run: |
-          python3 - <<'PYTHON'
-          import json, os, re
+          python3 -S - <<'PYTHON'
+          import hashlib, json, os, re
           from pathlib import Path
           base = "https://github.com/operatorworks/beans/releases"
           assert base == f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases"
@@ -215,6 +215,8 @@ jobs:
           assert manifest['schema'] == 1
           assert set(manifest['sha256']) == targets
           assert set(manifest['assets']) == targets
+          assert all(hashlib.sha256(Path(f'release/bn-{target}').read_bytes()).hexdigest() == digest
+                     for target, digest in manifest['sha256'].items())
           assert manifest['tag'] == os.environ['BN_VERSION']
           assert all(url == f"{base}/download/{manifest['tag']}/bn-{target}"
                      for target, url in manifest['assets'].items())

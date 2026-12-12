@@ -260,6 +260,15 @@ mod tests {
             .unwrap()
             .contains("v5.0.0")
         );
+        let fetched = Cell::new(false);
+        assert!(
+            check(dir.path(), "three", "v1.0.0", 102, || {
+                fetched.set(true);
+                None
+            })
+            .is_none()
+        );
+        assert!(fetched.get());
     }
     #[test]
     fn symlink_and_busy_cache_are_skipped_without_writes() {

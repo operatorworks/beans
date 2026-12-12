@@ -46,6 +46,23 @@ jobs:
               exit "$status"
             fi
           fi
+          # git grep skips symlinks; inspect their recorded target bytes too.
+          python3 -S - "$retired_owner/$repository" <<'PYTHON'
+          import subprocess, sys
+          needle = sys.argv[1].encode().lower()
+          entries = subprocess.check_output(['git', 'ls-files', '--stage', '-z'])
+          for entry in entries.split(b'\0'):
+              if not entry:
+                  continue
+              metadata, path = entry.split(b'\t', 1)
+              mode, blob, _ = metadata.split()
+              if mode != b'120000' or path.startswith(b'.agents/plans/'):
+                  continue
+              target = subprocess.check_output(['git', 'cat-file', 'blob', blob])
+              if needle in target.lower():
+                  print(path.decode(errors='backslashreplace') + ':1: retired repository in symlink target')
+                  sys.exit(1)
+          PYTHON
       - name: Download the built UI
         uses: actions/download-artifact@v8
         with:
