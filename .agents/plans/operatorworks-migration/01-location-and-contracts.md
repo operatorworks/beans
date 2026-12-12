@@ -1,5 +1,7 @@
 # 1. Repoint the repository and protect the contract
 
+Status: Implemented. Active origins, Cargo repository metadata, consistent fixtures and the CI recurrence guard are updated. The original frozen export is unchanged; the guard also verifies its digest. See [local evidence](implementation-results.md).
+
 Prerequisite: a clean implementation branch based on current main. Preserve the historical export unchanged and use the exact-path guard exception decided in [fixture evidence](research/fixture-guard-gap.md). Matt can override this decision; it does not hold implementation readiness. No feature flags or compatibility layers.
 
 ## Changes

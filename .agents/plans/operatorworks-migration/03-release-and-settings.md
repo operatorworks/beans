@@ -1,5 +1,7 @@
 # 3. Prepare and authorize the first new-location release
 
+Status: Local preparation complete: root version/lock 0.5.1, origin checks, smoke/promote JSON assertions, docs and read-only settings audit. Merged-commit CI/dry run, owner-approved tag and all publication steps remain pending; none was executed here.
+
 Depends on packages 1–2. Recommend **v0.5.1**, the smallest patch bump above current latest v0.5.0. A new release MUST be cut after the repoint merges to main. Matt must explicitly authorize cutting it, including pushing its annotated tag. This planning session does not dispatch workflows, bump versions, create tags or publish.
 
 ## Why publication is necessary

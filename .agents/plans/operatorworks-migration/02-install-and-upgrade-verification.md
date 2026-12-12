@@ -1,5 +1,7 @@
 # 2. Prove install and self-update behavior
 
+Status: Implemented and locally verified. Upgrade/default/notice regressions, release assertions and install docs are complete; full local CI passed. Native x86_64 proof and release-dependent paths remain pending. See [local evidence](implementation-results.md).
+
 Depends on package 1. Extend existing fixtures and journeys; do not create a second updater or a duplicate test harness.
 
 ## Existing boundaries

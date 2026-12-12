@@ -1,5 +1,7 @@
 # 5. Proposed follow-ups outside this repository
 
+Status: Deferred and outside this implementation scope. No external repository, request or PR was changed or created.
+
 These are planning handoffs, not filed requests or authorized changes in this session. No other repository or shared document is edited. Each future task belongs in the target's normal tracker/PR workflow; no canonical request ID exists yet. Op files/discovers the target issue only when execution is authorized, links this plan and records its eventual URL. Every follow-up is non-blocking for packages 1–4 because the Rust distribution owns no cross-repository runtime dependency. Their consumers need their own integration verification.
 
 ## Operatorworks: Op can execute through normal PR review

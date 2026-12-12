@@ -1,5 +1,7 @@
 # 4. Verify fresh installs and the installed updater
 
+Status: Pending. This entire live procedure remains unexecuted until an authorized compatible release is published and promoted. No production hub or managed binary was touched.
+
 Prerequisite: authorized new release promoted successfully; v0.5.1 used below is the recommendation, substitute the approved tag consistently. Do not replace installed binaries during planning. Use disposable destinations for initial tests, and absolute executable paths throughout. Keep production hub untouched except for the final snapshot-only read described below.
 
 ## Verification matrix

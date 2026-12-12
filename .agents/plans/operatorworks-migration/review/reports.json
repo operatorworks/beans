@@ -1,0 +1,1924 @@
+{
+  "counts": {
+    "found": 75,
+    "fixed": 72,
+    "dismissed": 3
+  },
+  "groups": 49,
+  "reports": [
+    {
+      "artifact": "correctness-behavior/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "3f097bc029f13f8a91b81d5bd32155d152702eed7e1388100cb06ba1f20b1774",
+        "findings": [
+          {
+            "severity": "important",
+            "path": "tests/native/upgrade.rs",
+            "line": 332,
+            "problem": "The 'empty override selects the default' half of the requirement is not actually proven, in either the Rust native test or the Python installer test. Both tests write the request log with `>` but never delete it between loop iterations, and the unset case runs first. Suppose the empty case regresses: for example, src/cli/upgrade.rs passes `\"\"` through to `release_base`, or install.sh changes `${BN_RELEASE_BASE_URL:-...}` to `${BN_RELEASE_BASE_URL-...}`. The command then exits 1 with 'must start with https://' before curl is ever invoked. The leftover log from the unset iteration still holds the default manifest URL, so the assertion passes and the regression goes undetected.",
+            "evidence": "tests/native/upgrade.rs:332-343: `let log = r.root.join(\"requests\"); for empty in [false, true] { ... failed(&output(&mut command)); let requests = fs::read_to_string(&log).unwrap(); assert!(requests.lines().any(|s| s == \"https://github.com/operatorworks/beans/releases/latest/download/bn-manifest.json\")...` with no removal of `log`. Same pattern in distribution/tests/run_tests.py:205-219 (`for value in (None, \"\")`, log opened after each run, never unlinked). `failed()` only asserts exit code 1, and `assert_untouched`/`r.unchanged()` also hold for a pre-curl validation failure.",
+            "proposed_check": "Temporarily change src/cli/upgrade.rs:13 to map `Ok(_)` (empty) to an error, or change install.sh:104 `:-` to `-`. Run `CARGO_BUILD_JOBS=4 cargo test --locked --test native_cli upgrade_default_source` and `python3 distribution/tests/run_tests.py InstallerTests.test_unset_and_empty_override_use_default_without_network`. Both still pass.",
+            "remedy": "Delete the log at the start of each iteration (`let _ = fs::remove_file(&log);` / `if os.path.exists(log): os.remove(log)`), or use a per-iteration log path, so each case must produce its own default-URL request."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 48,
+            "problem": "The generic 'From a source checkout' build and install instructions now hard-code `VERSION=v0.5.1`. That overrides the Makefile's `git describe` version for any checkout, including main after later commits or a future v0.5.2 tag. The result is a binary that claims to be v0.5.1. `bn --version` then misreports the build, and the update notice and `bn upgrade --check` compare against the wrong current version.",
+            "evidence": "README.md:48,50: `CARGO_BUILD_JOBS=4 make release-build VERSION=v0.5.1` / `CARGO_BUILD_JOBS=4 make install VERSION=v0.5.1` under '# From a source checkout'. Makefile:5,7: `VERSION ?= $(shell git describe ...)` / `export BN_VERSION = $(VERSION)`. src/upgrade/notice.rs:132 uses `env!(\"BN_VERSION\")` for the comparison.",
+            "proposed_check": "Static: build from a checkout that is not at tag v0.5.1 using the README command, then compare `bin/bn --version` with `git describe --tags --match 'v*' --always --dirty`.",
+            "remedy": "Drop the `VERSION=` override from the generic source-checkout commands so git describe determines the version. Keep an explicit version only in the tagged-release install example."
+          },
+          {
+            "severity": "minor",
+            "path": "tests/native/upgrade.rs",
+            "line": 185,
+            "problem": "The plan requires an exact `bn --version` check after the pinned replacement, but the post-replacement banner check runs the binary with no arguments. It passes only because the stub script ignores its arguments. The check does not exercise the `--version` invocation that the installer smoke and the in-crate test (src/upgrade/mod.rs:229) use.",
+            "evidence": "tests/native/upgrade.rs:185-187: `let banner = output(&mut Command::new(&r.bn)); ... assert_eq!(banner.stdout, b\"bn v9.9.8\\n\");` with no `.arg(\"--version\")`.",
+            "proposed_check": "Static comparison with src/upgrade/mod.rs:229 `Command::new(tree.exe()).arg(\"--version\")`.",
+            "remedy": "Use `output(Command::new(&r.bn).arg(\"--version\"))`."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R01",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R02",
+          "status": "fixed"
+        },
+        {
+          "finding": 3,
+          "group": "R03",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-behavior/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "3f097bc029f13f8a91b81d5bd32155d152702eed7e1388100cb06ba1f20b1774",
+        "findings": [
+          {
+            "severity": "important",
+            "path": "distribution/tests/run_tests.py",
+            "line": 205,
+            "problem": "Both default-origin regressions can pass if an empty BN_RELEASE_BASE_URL is rejected before curl starts. The unset case runs first and leaves the expected request in the log. The empty case can then fail early, preserve the binary, and satisfy every assertion using the first case's log.",
+            "evidence": "The installer test creates one log before the loop at lines 205\u2013208 and reads it after each failed invocation at lines 216\u2013220. tests/native/upgrade.rs:332\u2013342 repeats the same pattern with one log for both cases.",
+            "proposed_check": "In a disposable copy, change the installer expansion from ${BN_RELEASE_BASE_URL:-$default_base} to ${BN_RELEASE_BASE_URL-$default_base}. For the Rust equivalent, let Ok(\"\") reach release_base. Each targeted test should detect its corresponding regression.",
+            "remedy": "Give each invocation a fresh request log and require it to contain the expected manifest URL."
+          },
+          {
+            "severity": "minor",
+            "path": ".github/workflows/ci.yml",
+            "line": 36,
+            "problem": "If the historical export path becomes a directory, the guard also exempts tracked files below it. A retired URL in one of those files passes even though the exception is limited to the historical export file.",
+            "evidence": "The exclusion uses an ordinary Git pathspec. A plain pathspec also matches descendants when the named path is a directory.",
+            "proposed_check": "Run the exact guard in a disposable repository with a tracked child under a directory named beans_export_2026-09-10.jsonl at the exempt location. Put the forbidden URL only in that child and require the guard to fail.",
+            "remedy": "Apply the exclusion only when the export path is a regular file, or use an exclusion pattern that matches only the complete filename."
+          },
+          {
+            "severity": "minor",
+            "path": "src/upgrade/notice.rs",
+            "line": 247,
+            "problem": "The source-change test passes if a switch clears the cached release but keeps the old source's fresh retry timestamp. In that case the notice checker skips fetching from the new source until the old TTL expires.",
+            "evidence": "The test caches a successful result at timestamp 99, then switches sources at timestamp 100. The second source's callback returns None and the only assertion is is_none(), which also holds if the callback never runs.",
+            "proposed_check": "Within the existing TTL, switch from a populated override cache to DEFAULT_BASE_URL and have the default-source callback return a distinct newer tag. Require the notice to contain that tag.",
+            "remedy": "Assert that a source change triggers an immediate fetch by checking the result from the new source."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 49,
+            "problem": "The source instructions tell readers to check out their desired release tag, but both Make commands force the binary to report v0.5.1 regardless of the checked-out source. A reader building a different revision gets a misleading version banner and upgrade check.",
+            "evidence": "README.md:49 and :51 set VERSION=v0.5.1. Makefile:5\u20137 exports VERSION as BN_VERSION, build.rs:55\u201362 gives that value precedence over Git metadata, and src/cli/upgrade.rs:16 uses the embedded value as the current version.",
+            "proposed_check": "Trace the documented command from a checkout at a different tag and verify which value reaches cargo:rustc-env=BN_VERSION.",
+            "remedy": "Let the general source commands derive the version from the checkout. Keep the fixed override in an example explicitly labeled for a v0.5.1 checkout."
+          }
+        ],
+        "coverage_gaps": [
+          "The packet supplies no result for the required disposable Cargo Git install from the pushed candidate SHA. The local release build and serve check do not establish that the documented Git install succeeds with a locked build, reports the expected version, runs offline help, and embeds the placeholder UI."
+        ]
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R01",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R04",
+          "status": "fixed"
+        },
+        {
+          "finding": 3,
+          "group": "R05",
+          "status": "fixed"
+        },
+        {
+          "finding": 4,
+          "group": "R02",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-behavior-final/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "a2787e6320ca1b80e298f07e8a53765cabb383a14ef387cc48c69c217f53e0c0",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "src/upgrade/notice.rs",
+            "line": 119,
+            "problem": "Plan item 2.5 asks the notice tests to prove the default-source change. The edited notice test does not do that, and nothing else exercises how `startup()` picks its base. A regression would go uncaught if `startup()` stopped treating an empty `BN_RELEASE_BASE_URL` as unset, or read a different constant. In that case the background update notice would use the wrong origin, or silently do nothing, when the variable is empty. Meanwhile every gate stays green, because `bn upgrade` (src/cli/upgrade.rs) and install.sh are each covered by their own unset/empty curl-shim tests.",
+            "evidence": "In notice.rs:211-262, `cache_corruption_clock_rollback_and_source_change_trigger_check` passes `super::super::DEFAULT_BASE_URL` directly as the `base` argument to `check()`, so it never runs the selection at notice.rs:119-122 (`std::env::var(super::BASE_URL_ENV).ok().filter(|s| !s.is_empty()).unwrap_or_else(|| super::DEFAULT_BASE_URL.into())`). The new native test `upgrade_default_source_with_unset_and_empty_override` runs through `Releases::command`, which sets `BN_NO_UPDATE_CHECK=1` (tests/native/upgrade.rs:95). That makes `startup()` return early, so the notice path is never reached. The release package assertion only checks the constant's value, not how `startup()` uses it.",
+            "proposed_check": "Run `grep -rn 'check_for_updates\\|BN_NO_UPDATE_CHECK' tests/ src/` and confirm that no test runs `bn` with the update check enabled while `BN_RELEASE_BASE_URL` is unset or empty and a PATH curl shim is in place. Optionally, as a probe, change notice.rs:121 to drop the `.filter(|s| !s.is_empty())` and confirm that `cargo test --locked --lib upgrade` and `--test native_cli upgrade` still pass.",
+            "remedy": "Extract the env-to-base selection into one small function that both `src/cli/upgrade.rs` and `notice::startup` call, and test it once for unset, empty and set values. Alternatively, add one native case modelled on the existing curl-shim test that leaves `BN_NO_UPDATE_CHECK` unset, uses a disposable cache directory, and asserts that the notice fetch requests the operatorworks latest-manifest URL."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R12",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-behavior-final/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "a2787e6320ca1b80e298f07e8a53765cabb383a14ef387cc48c69c217f53e0c0",
+        "findings": [
+          {
+            "severity": "important",
+            "path": ".github/workflows/ci.yml",
+            "line": 39,
+            "problem": "A tracked symlink outside the exempt paths can retain the retired repository path in its target while the repository-location check passes. The guard is required to cover every tracked reference outside the stated exceptions.",
+            "evidence": "Lines 36\u201338 withhold the fixture exception from a symlink, but line 39 relies entirely on git grep, which skips tracked symlink entries. No other step checks the target text stored in those entries.",
+            "proposed_check": "Run the exact CI block in a disposable Git repository whose sole retired reference is the target text of a staged symlink outside .agents/plans. Expect a diagnostic naming the link and a nonzero exit.",
+            "remedy": "Check tracked symlink target text against the same case-insensitive literal, applying the existing path exceptions and reporting the link path on a match."
+          },
+          {
+            "severity": "minor",
+            "path": "src/upgrade/notice.rs",
+            "line": 248,
+            "problem": "The revised cache test can pass even if changing origins leaves the previous origin's cached notice visible when the first fetch from the new origin fails.",
+            "evidence": "The diff removes the source-switch assertion with a fetch returning None. The new source switches at lines 248 and 258 both fetch successfully, so line 101 overwrites cache.latest and masks any failure to clear the old value.",
+            "proposed_check": "Seed a fresh newer-version notice under a different base, switch to DEFAULT_BASE_URL, and make the first fetch return None. Assert that the fetch ran and no notice was returned.",
+            "remedy": "Restore a failed-fetch assertion across a source change alongside the successful refresh assertions."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 86,
+            "problem": "The new install guidance promises that ordinary upgrade refuses Cargo installs. A reader who installs with a custom CARGO_INSTALL_ROOT outside both recognized Cargo bin directories can have that executable replaced without --force when a newer release is available.",
+            "evidence": "README.md says ordinary bn upgrade refuses source and Cargo installations unless forced. src/upgrade/install.rs:25\u201339 and :42\u201351 protect CARGO_HOME/bin, HOME/.cargo/bin, and recognized build-tree paths. The protection does not inspect CARGO_INSTALL_ROOT or Cargo's --root.",
+            "proposed_check": "Compare the managed-path predicate with an executable at /tmp/disposable-install/bin/bn when CARGO_INSTALL_ROOT points to /tmp/disposable-install and neither recognized Cargo bin path is there.",
+            "remedy": "Keep the source-rebuild guidance and qualify the refusal to cover the Cargo bin directories and build-tree paths that bn recognizes."
+          },
+          {
+            "severity": "minor",
+            "path": "distribution/install.sh",
+            "line": 6,
+            "problem": "The shipped installer's example pin selects v0.3.0, whose manifest the new default origin rejects.",
+            "evidence": "Line 6 gives v0.3.0 as the example. Line 10 selects the new origin, line 134 requires an exact asset URL match, and the release plan confirms that the historical v0.3.0 manifest still contains retired-origin asset URLs.",
+            "proposed_check": "Compare the example pin with the documented v0.5.1 minimum and the exact URL comparison at line 134.",
+            "remedy": "Use v0.5.1 as the BN_INSTALL_VERSION example in the installer header."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R07",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R08",
+          "status": "fixed"
+        },
+        {
+          "finding": 3,
+          "group": "R10",
+          "status": "fixed"
+        },
+        {
+          "finding": 4,
+          "group": "R11",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-data/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "c4c5fc008d3694b623610f4eb95abcbaca89c389859230b8797cec2fb40559a7",
+        "findings": [
+          {
+            "severity": "important",
+            "path": "tests/native/upgrade.rs",
+            "line": 332,
+            "problem": "The empty-override case can pass on stale evidence. `requests` is never removed or truncated between the unset and empty iterations. Suppose the empty-string case regresses, for example `BN_RELEASE_BASE_URL=\"\"` is rejected by `release_base` (\"must start with https://\") before curl is spawned. The command still fails as `failed(...)` expects. The log still holds the first iteration's default-manifest URL, so the assertion passes. The test therefore does not prove the documented contract \"Empty or unset BN_RELEASE_BASE_URL selects the default\" (docs/cli.md:262-263) for the empty case.",
+            "evidence": "`let log = r.root.join(\"requests\"); for empty in [false, true] { ... failed(&output(&mut command)); let requests = fs::read_to_string(&log).unwrap(); assert!(requests.lines().any(|s| s == \"https://github.com/operatorworks/beans/releases/latest/download/bn-manifest.json\")) ...}` has no removal of `log` per iteration. The shim uses `>` (overwrite), so only a fresh invocation refreshes the file.",
+            "proposed_check": "Temporarily change src/cli/upgrade.rs:12-13 so `Ok(_)` with an empty value returns an error instead of DEFAULT_BASE_URL. Then run `CARGO_BUILD_JOBS=4 cargo test --locked --test native_cli upgrade_default_source_with_unset_and_empty_override`. It still passes.",
+            "remedy": "At the start of each iteration call `let _ = fs::remove_file(&log);`. After the command, require that the log exists (read_to_string unwrap already does this once it is removed first)."
+          },
+          {
+            "severity": "minor",
+            "path": "distribution/tests/run_tests.py",
+            "line": 202,
+            "problem": "This test has the same stale-log weakness for the installer. `log` is shared across the `None` and `\"\"` iterations and never removed. If install.sh stopped treating an empty BN_RELEASE_BASE_URL as the default (for example it rejected it before calling curl), the nonzero return code and the first iteration's logged default URL would still satisfy the assertions.",
+            "evidence": "`log = os.path.join(self.tmp, \"requests\")` is defined outside the loop `for value in (None, \"\")`. The only check is `self.assertIn(\"https://github.com/operatorworks/beans/releases/latest/download/bn-manifest.json\", f.read().splitlines())`. Nothing deletes the log between iterations.",
+            "proposed_check": "Add a line making install.sh fail when `BN_RELEASE_BASE_URL` is set but empty, then run `python3 distribution/tests/run_tests.py`. The test still passes.",
+            "remedy": "Remove `log` (if present) at the top of each loop iteration before `self.install(env=env)`."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 48,
+            "problem": "The generic \"From a source checkout\" instructions now hardcode `VERSION=v0.5.1` for `make release-build` and `make install`. Makefile:5-7 normally derives VERSION from `git describe`. With the hardcoded value, any checkout other than the v0.5.1 tag (main after v0.5.1, a dirty tree, a later tag) embeds a false `bn v0.5.1` banner. A binary built from v0.5.2 sources would claim v0.5.1, and the update notice would keep prompting for releases it already contains. This regresses the previously correct default.",
+            "evidence": "README.md:48 `CARGO_BUILD_JOBS=4 make release-build VERSION=v0.5.1`. README.md:50 `CARGO_BUILD_JOBS=4 make install VERSION=v0.5.1`. Makefile:5 `VERSION ?= $(shell git describe --tags --match 'v*' --always --dirty ...)` and Makefile:7 `export BN_VERSION = $(VERSION)`. build.rs:55-61 embeds BN_VERSION verbatim.",
+            "proposed_check": "On any commit not tagged v0.5.1, run the README command, then `bin/bn --version`. It prints `bn v0.5.1` instead of the `git describe` result.",
+            "remedy": "Drop `VERSION=v0.5.1` from the generic source-checkout commands and let Makefile derive it. Keep the explicit version only in the tag-specific Cargo Git example, where it matches `--tag v0.5.1`."
+          },
+          {
+            "severity": "minor",
+            "path": ".github/workflows/release.yml",
+            "line": 214,
+            "problem": "The new package assertion checks that `manifest['assets']` has exactly the four targets, but it never checks the `sha256` key set. A packaging defect that drops or adds a digest key would pass this pre-publication gate and only fail later in consumers. manifest::validate rejects mismatched key sets (\"assets and sha256 name different targets\"), and install.sh parses the same structure. The stated intent is to catch packaging divergence before publication.",
+            "evidence": "`assert set(manifest['assets']) == targets` checks assets only, with no corresponding check on `manifest['sha256']`. src/upgrade/manifest.rs:69 `if !manifest.assets.keys().eq(manifest.sha256.keys())` rejects such manifests at runtime.",
+            "proposed_check": "Run the same Python block against a release/bn-manifest.json with one `sha256` entry removed. It still exits 0.",
+            "remedy": "Add `assert set(manifest['sha256']) == targets and manifest['schema'] == 1` to the same block."
+          }
+        ],
+        "coverage_gaps": [
+          "The full .github/workflows/release.yml is not supplied. The definitions of `EXEC`, the smoke matrix `name` values, the job/step shell, and whether `BN_VERSION` is in the package job's environment cannot be confirmed. The new `.target == $target` (matrix.name), `.path == $path` (under a possible emulator or container `EXEC`), `<<<` here-string and `os.environ['BN_VERSION']` assertions depend on these.",
+          "The helpers in tests/native/upgrade.rs (`Releases::command`, `publish`, `asset`, `unchanged`, `temps`, whether BN_NO_UPDATE_CHECK is set) and in distribution/tests/run_tests.py (`env`, `install`, `put_existing`, `assert_untouched`) are not supplied.",
+          "distribution/install.sh is supplied only as a one-line diff. Its empty-override handling is unverified beyond the test."
+        ]
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R01",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R01",
+          "status": "fixed"
+        },
+        {
+          "finding": 3,
+          "group": "R02",
+          "status": "fixed"
+        },
+        {
+          "finding": 4,
+          "group": "R06",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-docs-final/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "cecf6638c87c20b1828e9f4379fc1e5744a584e7b092cbc1ef73a833b275d675",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "src/upgrade/notice.rs",
+            "line": 247,
+            "problem": "The edit removed the only assertion that a changed release source drops the previous source's cached `latest`. The scenario it covered: a user changes BN_RELEASE_BASE_URL, or a v0.5.0 cache meets the new operatorworks default, and the first fetch from the new source fails. The command must then print no notice; a stale notice from the old origin would be wrong. The original final assertion was `check(dir.path(), \"two\", \"v1.0.0\", 100, || None).is_none()`. Both replacement assertions use fetchers that return a tag (v4.0.0, v5.0.0), which overwrite `latest` anyway. As a result, a regression in `check()` that resets `attempted_at` but keeps `latest` on a base change would pass the suite. That weakens the documented contract in docs/release.md:194-195 ('Changing `BN_RELEASE_BASE_URL` expires the cache for the previous source') and the plan's requirement to prove override cache-source invalidation (02-install-and-upgrade-verification.md item 5).",
+            "evidence": "Removed line in the diff: `-        assert!(check(dir.path(), \"two\", \"v1.0.0\", 100, || None).is_none());`. Replacement lines 247-262: `check(dir.path(), \"two\", \"v1.0.0\", 100, || Some(\"v4.0.0\".into())).unwrap().contains(\"v4.0.0\")` and `check(dir.path(), super::super::DEFAULT_BASE_URL, \"v1.0.0\", 101, || Some(\"v5.0.0\".into())).unwrap().contains(\"v5.0.0\")`. Both fetch closures return Some, so `cache.latest` is overwritten whether or not the base-change branch (lines 91-96) cleared it.",
+            "proposed_check": "Mutation probe: temporarily change notice.rs lines 91-96 to `cache.base = base.into(); cache.attempted_at = 0;`, which keeps the old `latest`. Run `CARGO_BUILD_JOBS=4 cargo test --locked --lib upgrade::notice`. The current tests pass with the mutation, so it survives. Revert, re-add the negative assertion and rerun; the same mutation must now fail.",
+            "remedy": "Keep the new v4/v5 assertions and append one negative case after them. Switch to a third source whose fetch fails and assert no notice: `assert!(check(dir.path(), \"three\", \"v1.0.0\", 102, || None).is_none());`."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R08",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-docs-final/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "cecf6638c87c20b1828e9f4379fc1e5744a584e7b092cbc1ef73a833b275d675",
+        "findings": [
+          {
+            "severity": "important",
+            "path": ".github/workflows/ci.yml",
+            "line": 39,
+            "problem": "A committed symlink outside the exempt paths can contain the retired repository reference in its target and pass the recurrence guard. This leaves a tracked entry outside the required scan.",
+            "evidence": "The guard relies on git grep, which skips tracked symlink entries. The -L condition only controls whether the historical export path is excluded. It cannot make git grep inspect that entry if it becomes a symlink.",
+            "proposed_check": "In a disposable repository, commit a symlink outside the exempt paths whose target contains mattsp1290/beans. Run the exact CI block and check that it fails with the link path.",
+            "remedy": "Apply the same case-insensitive literal check to the stored targets of tracked symlinks. Keep the export exception limited to the exact regular-file path."
+          },
+          {
+            "severity": "minor",
+            "path": "src/upgrade/notice.rs",
+            "line": 248,
+            "problem": "The revised cache test drops coverage for a failed refresh immediately after an origin change. A regression that resets the refresh timer while retaining the previous origin's cached tag would pass the revised test and could display a stale update notice while the new origin is unavailable.",
+            "evidence": "The removed source-change assertion supplied a fetch returning None and required no notice. Both replacement source switches return a new tag, which overwrites any stale tag before the assertion.",
+            "proposed_check": "Seed a fresh cache entry for another origin with a newer tag. Switch to DEFAULT_BASE_URL inside the TTL, make the fetch return None, and assert that the callback ran and the result is None.",
+            "remedy": "Keep the failed-refresh source-switch assertion alongside the successful refresh assertions."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 64,
+            "problem": "The documented v0.5.1 minimum reads as a client version requirement and also covers the file mirrors documented immediately below it. A mirror serving a lower valid tag with exact mirror URLs and matching digests can be accepted by both clients.",
+            "evidence": "distribution/install.sh validates the tag syntax, requested version, exact asset URL and digest. src/upgrade/manifest.rs likewise validates the version, tag, URL and digest. Neither validator checks a v0.5.1 floor. docs/cli.md and docs/release.md repeat the broad requirement.",
+            "proposed_check": "Use a disposable file mirror with a generated v0.5.0 manifest and matching stand-in assets. Check that the installer accepts the pin and that the current updater accepts the manifest in pinned check mode.",
+            "remedy": "Scope the v0.5.1 minimum to the official GitHub release manifests and state that the preserved older manifests contain retired-origin URLs."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 85,
+            "problem": "The README promises that ordinary upgrade refuses every source or Cargo install. A Cargo Git binary installed with the documented custom --root can be replaced without --force when that root is outside the detected Cargo and build directories.",
+            "evidence": "docs/release.md documents cargo install with --root <disposable-root>, separate from CARGO_HOME. src/upgrade/install.rs derives managed directories from CARGO_HOME/bin and HOME/.cargo/bin and recognizes specific target build paths. src/upgrade/mod.rs only refuses replacement when that path check succeeds.",
+            "proposed_check": "Trace src/upgrade/install.rs with an executable at /tmp/install-root/bin/bn and CARGO_HOME at /tmp/cargo-cache. The managed-path check evaluates to false.",
+            "remedy": "Keep source rebuilds as the documented update procedure and describe the refusal in terms of the directories the upgrader recognizes."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R07",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R08",
+          "status": "fixed"
+        },
+        {
+          "finding": 3,
+          "group": "R09",
+          "status": "fixed"
+        },
+        {
+          "finding": 4,
+          "group": "R10",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-fixture-final/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "d271f052e33f3218357314773c706f14a3b26fbf3ae39a6a20ba092610ec3259",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "src/upgrade/notice.rs",
+            "line": 262,
+            "problem": "The rewrite of `cache_corruption_clock_rollback_and_source_change_trigger_check` dropped the only assertion in this test that a source-triggered refresh whose lookup fails (fetch returns None) yields no notice. Every remaining call's closure returns Some or panics. A regression that shows a stale cached latest version, or a notice built from the previous source's cache after a failed lookup for a changed origin, would now pass this test. That case matters for the origin migration: the retired-origin cache meets a failing lookup from the new origin.",
+            "evidence": "Removed line: `assert!(check(dir.path(), \"two\", \"v1.0.0\", 100, || None).is_none());`. Every added call in the diff uses `|| Some(\"v4.0.0\".into())`, `|| Some(\"v5.0.0\".into())`, or `|| panic!(...)`.",
+            "proposed_check": "grep -n '|| None' src/upgrade/notice.rs and confirm no other test covers the case of a source change plus a failed lookup returning None. Alternatively, temporarily make `check` return the cached message when the lookup fails and run `CARGO_BUILD_JOBS=4 cargo test --locked --lib upgrade::notice`; it should fail but currently passes.",
+            "remedy": "After the source-change assertions, add a final call: `assert!(check(dir.path(), \"three\", \"v1.0.0\", 102, || None).is_none());`. This restores coverage that a failed lookup after a source change produces no notice."
+          }
+        ],
+        "coverage_gaps": [
+          "The full package job of .github/workflows/release.yml is not in the packet. The new 'Require matching release origins and asset URLs' step reads os.environ['BN_VERSION'], and nothing shows that BN_VERSION is exported in that job for both the tag and dry-run triggers. If it is not, the step raises KeyError and blocks every release. The lead should confirm the job-level or step-level env.",
+          "The definition of $EXEC and the code that builds the `path` field in bn's upgrade JSON report are not in the packet. Without them I cannot confirm that the reported path is canonical on every smoke matrix runner, including macOS. The new jq checks compare that field against `pwd -P` output."
+        ]
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R08",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-fixture-final/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "d271f052e33f3218357314773c706f14a3b26fbf3ae39a6a20ba092610ec3259",
+        "findings": [
+          {
+            "severity": "important",
+            "path": ".github/workflows/ci.yml",
+            "line": 39,
+            "problem": "A tracked symlink outside the allowed paths can retain a retired repository reference in its target while the recurrence guard passes. The plan requires the guard to scan every tracked file outside the named exceptions.",
+            "evidence": "The guard uses `git grep -n -i -F` as its only content scan. Git grep skips symlink entries. The `! -L` condition controls whether the historical path is excluded, so it cannot make Git grep inspect a symlink at that path either.",
+            "proposed_check": "In a disposable Linux repository, stage a symlink outside the allowed paths whose recorded target contains `mattsp1290/beans`. Run the exact workflow block and require a failure that names the symlink.",
+            "remedy": "Keep the regular-file scan and check the recorded targets of tracked symlinks outside the plans directory with the same case-insensitive match. Keep the historical export exception restricted to the regular file."
+          },
+          {
+            "severity": "important",
+            "path": ".github/workflows/release.yml",
+            "line": 216,
+            "problem": "A package whose manifest lists the wrong checksum for a binary can pass the dry-run package gate. The acceptance checklist requires correct digests in the dry-run package, before the HTTPS smoke jobs exercise published assets.",
+            "evidence": "`assert set(manifest['sha256']) == targets` checks only the checksum map's keys. The remaining assertions check schema, tag, and URLs. The block never compares checksum values against the packaged binaries.",
+            "proposed_check": "In a disposable copy of a valid package, replace one checksum with a different 64-character lowercase hexadecimal value. Leave the binary, tag, and URLs intact, then run the exact package assertion block and require rejection.",
+            "remedy": "Compute SHA-256 for each packaged `release/bn-<target>` and compare it with the corresponding manifest value before uploading the release artifact."
+          }
+        ],
+        "coverage_gaps": [
+          "The release workflow is supplied as three diff hunks. The matrix definitions, executor setup, shell defaults, and job dependencies are absent, which prevents tracing the new smoke assertions across all four targets and into promotion."
+        ]
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R07",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R13",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-guard/grok/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "570f7007efde1d0cef755c65899f980e3247397b2c51231954c9be400c9a570b",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-guard/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "570f7007efde1d0cef755c65899f980e3247397b2c51231954c9be400c9a570b",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": ".github/workflows/ci.yml",
+            "line": 36,
+            "problem": "The frozen-export identity check and the content scan look at different copies of the file. The regular-file test (`-f`/`! -L`) and the SHA-256 check read the working-tree file. The exemption is then applied to `git grep --cached`, which scans the index blob, and the symlink scan likewise reads index modes. The plan requires running this exact block locally before merge as a source gate. In that setting, a staged change to the export (or a staged mode change to symlink 120000) still passes if the working-tree file is restored or left at the original bytes. The guard would then exempt index content whose digest and type were never verified, which breaks the contract that only the exact frozen regular-file export, with digest 8cbbe31c\u2026, is exempt. In CI after `actions/checkout` the index and working tree match, so the gap only affects local or pre-commit runs.",
+            "evidence": "Line 36: `if [ -f \"$historical_export\" ] && [ ! -L \"$historical_export\" ]` and line 37: `sha256sum --check` read the working tree. Line 46: `git grep --cached ... \"${exceptions[@]}\"` reads the index. Lines 60-66 read index modes via `git ls-files --stage`. Plan 01 line 24: \"Run its exact block locally before merge as a separate source gate.\"",
+            "proposed_check": "In a disposable clone: modify the export, `git add` it, run `git checkout -- <export>` is not possible after add, so instead `cp export /tmp/x; echo 'github.com/mattsp1290/beans' >> export; git add export; cp /tmp/x export`. Then run the extracted guard block. Expected: fail. Current: passes, and the retired reference in the staged blob is exempt.",
+            "remedy": "Check identity against the index entry. Require `git ls-files -s -- \"$historical_export\"` to report mode 100644 or 100755. Compute the digest from `git cat-file blob \":$historical_export\" | sha256sum`, compared to the pinned value, instead of reading the working-tree file."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R29",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-guard/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "570f7007efde1d0cef755c65899f980e3247397b2c51231954c9be400c9a570b",
+        "findings": [
+          {
+            "severity": "important",
+            "path": ".github/workflows/ci.yml",
+            "line": 36,
+            "problem": "The guard can pass after the frozen export is removed from the index while its original bytes remain on disk. The documented local source gate then accepts a candidate that omits the required export.",
+            "evidence": "Lines 36\u201341 verify the working-tree file's type and SHA-256, then exempt the path. Line 46 scans the index with git grep --cached. Lines 60\u201368 inspect index entries for symlinks only and never require a regular index entry for the export.",
+            "proposed_check": "In a disposable clone, run git rm --cached -- \"$historical_export\" and execute the exact guard block before committing. The guard should reject the missing tracked export.",
+            "remedy": "Require an exact stage-zero regular-file index entry at the frozen export path and verify its blob against the pinned SHA-256 before adding the exception."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R29",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r3-behavior/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "c4319857f6cc5a69e4660de3db439c8e2b95da940b2d92a82d6245db5a77fe96",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-r3-behavior/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "c4319857f6cc5a69e4660de3db439c8e2b95da940b2d92a82d6245db5a77fe96",
+        "findings": [
+          {
+            "severity": "important",
+            "path": ".github/workflows/ci.yml",
+            "line": 36,
+            "problem": "A change to the frozen export can add a retired repository reference and still pass the repository-location check. The exemption applies to any regular file at that path, so the check does not enforce the frozen export's identity.",
+            "evidence": "Lines 33\u201339 exclude the path whenever the file is regular and is not a symlink. Lines 53\u201364 only inspect symlink blobs. The packet reports a matching digest for the current candidate, but the workflow never verifies that digest.",
+            "proposed_check": "In a disposable checkout, append a valid JSONL record containing the retired repository reference to the exact export path and run the workflow block. Require a nonzero exit for the modified export and success for the original bytes.",
+            "remedy": "Verify the tracked export against the pinned SHA-256 before excluding it, and fail the check if the digest differs."
+          },
+          {
+            "severity": "minor",
+            "path": ".github/workflows/release.yml",
+            "line": 215,
+            "problem": "The package gate can approve a manifest that both release consumers reject. A manifest with correct asset URLs, digests and tag passes if its version is missing or disagrees with the tag. A JSON boolean true also passes the Python schema comparison. The release can reach public prerelease status before smoke catches either defect.",
+            "evidence": "Release workflow lines 213\u2013222 never inspect version and use manifest['schema'] == 1, which accepts True in Python. The installer requires schema 1 and a version matching the tag at lines 124\u2013129. The Rust validator applies both checks at lines 55\u201367. Publication precedes smoke at release workflow lines 263\u2013271.",
+            "proposed_check": "Run the package check against a generated manifest with only version changed to 0.5.0 while tag remains v0.5.1. Repeat with only schema changed to true. Both should fail before upload.",
+            "remedy": "Require schema to be the integer 1 and require version to equal the already-checked tag with its leading v removed."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R18",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R19",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r3-docs/grok/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "0820944eeca0de8b1485f3c2c59a990cbd43b621de0d5f9ed2adeb3736285515",
+        "findings": [
+          {
+            "severity": "important",
+            "path": "docs/release.md",
+            "line": 65,
+            "problem": "The pre-publication Cargo Git check says it uses an isolated Cargo cache, target directory, and install root, but the command only passes --root plus BN_VERSION and CARGO_BUILD_JOBS. The next step runs unqualified bn --version and bn --help, which resolve through PATH. The binary installed under the disposable root is never executed, so a bad candidate revision can pass the publication gate.",
+            "evidence": "docs/release.md lines 61-69 require validation \"in an isolated Cargo cache, target directory and install root\", then give only `BN_VERSION=v0.5.1 CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git --rev <candidate-sha> --bin bn --root <disposable-root> beans` and \"Require `bn --version`, an offline `bn --help`\". 02-install-and-upgrade-verification.md requires that same install \"with isolated CARGO_HOME/CARGO_TARGET_DIR\" and says \"Require the installed version\" and \"Verify in isolated root\".",
+            "proposed_check": "Statically compare the docs/release.md bash block with that package-2 sentence: the block must set CARGO_HOME and CARGO_TARGET_DIR to disposable directories, and the version, help, and placeholder-UI checks must invoke <disposable-root>/bin/bn rather than an unqualified PATH bn.",
+            "remedy": "Export disposable CARGO_HOME and CARGO_TARGET_DIR on that command and run version, offline help, and the placeholder-UI check on <disposable-root>/bin/bn. Use that same binary path when repeating the check with --tag v0.5.1."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 53,
+            "problem": "The source-install example caps make release-build and make install at four Cargo jobs, while the equivalent direct install on the next line is `cargo install --locked --path .` with no CARGO_BUILD_JOBS=4. Copying that command uses Cargo's default parallelism and exceeds the four-job build cap.",
+            "evidence": "README.md lines 48-53 set CARGO_BUILD_JOBS=4 on `make release-build` and `make install`, then in the same block run `make ui-install ui-build` and `cargo install --locked --path .`. Line 83's Cargo Git install does include CARGO_BUILD_JOBS=4. The stated intent is \"Build cap 4 jobs.\"",
+            "proposed_check": "Confirm every `cargo install`, `make release-build`, and `make install` command in README.md is prefixed with CARGO_BUILD_JOBS=4.",
+            "remedy": "Prefix the equivalent `cargo install --locked --path .` line with CARGO_BUILD_JOBS=4."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R16",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R17",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r3-docs/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "0820944eeca0de8b1485f3c2c59a990cbd43b621de0d5f9ed2adeb3736285515",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "docs/release.md",
+            "line": 65,
+            "problem": "The permanent, otherwise version-generic release procedure now hardcodes this release's version in its prepublication Cargo Git gate. The rest of the document uses vX.Y.Z (checklist steps 1, 3, 6). A maintainer preparing the next release, for example v0.5.2, who copies this block will stamp the candidate with BN_VERSION=v0.5.1. The required `bn --version` check then reports v0.5.1 and passes against the value it was given. The gate meant to confirm that the candidate revision builds and reports its intended version can therefore pass while validating the wrong label. Lines 61-62 also require an isolated Cargo cache and target directory, but the command sets only `--root`, so copying it verbatim uses the shared CARGO_HOME.",
+            "evidence": "docs/release.md:61-69: \"Before publication validate Cargo Git against the pushed candidate revision in an isolated Cargo cache, target directory and install root:\" / \"BN_VERSION=v0.5.1 CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git --rev <candidate-sha> --bin bn --root <disposable-root> beans\" / \"Require `bn --version` ... After publication repeat with `--tag v0.5.1`.\" Compare with docs/release.md:105-116, which uses vX.Y.Z throughout.",
+            "proposed_check": "Static: `grep -n 'v0\\.5\\.1' docs/release.md` and confirm that lines 65 and 69 are the only literal versions in procedural (non-example) text. Then confirm the command does not set CARGO_HOME or CARGO_TARGET_DIR despite the isolation requirement on lines 61-62.",
+            "remedy": "Parameterize the block as `BN_VERSION=vX.Y.Z CARGO_HOME=<disposable-cargo-home> CARGO_TARGET_DIR=<disposable-target> CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git --rev <candidate-sha> --bin bn --root <disposable-root> beans`, require `bn --version` to equal `bn vX.Y.Z`, and say \"repeat with `--tag vX.Y.Z`\". Keep v0.5.1 only as the minimum-manifest statement on line 55."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R16",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r3-docs/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "0820944eeca0de8b1485f3c2c59a990cbd43b621de0d5f9ed2adeb3736285515",
+        "findings": [
+          {
+            "severity": "important",
+            "path": "README.md",
+            "line": 24,
+            "problem": "Between the repository migration and the first compatible release promotion, the first install command can download the historical installer from the new repository's latest route. That installer still requests the retired origin, so following the README during this window can fail or install an old binary through a redirect.",
+            "evidence": "README.md:24 executes the latest installer immediately. docs/release.md:55\u201357 says historical assets remain unchanged and carry retired-origin URLs. release.yml:263\u2013266 keeps the previous latest while v0.5.1 is a prerelease, and distribution/install.sh:17 in docs/release.md's asset table is described as the installer as of the tag.",
+            "proposed_check": "Statically trace the README command while v0.5.1 is still a prerelease. The previous release still supplies install.sh, so the new default in the checkout never takes effect for that invocation.",
+            "remedy": "Put the promotion prerequisite immediately above the latest-install command and point readers to the source-build instructions for the period before promotion."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 74,
+            "problem": "A reader who regenerates a manifest in the pinned release directory and then runs the documented mirror command gets a manifest download failure. The command selects the latest route, but the mirror instructions never say to populate that route.",
+            "evidence": "README.md:69\u201374 describes regenerating manifests and runs the installer without BN_INSTALL_VERSION. distribution/manifest.py:49 writes only the specified output. distribution/install.sh:117\u2013122 requests latest/download/bn-manifest.json whenever no pin is supplied.",
+            "proposed_check": "Trace the documented command against a disposable file tree containing a manifest only at releases/download/v0.5.1/bn-manifest.json. The installer requests releases/latest/download/bn-manifest.json.",
+            "remedy": "State where to place the regenerated manifest and binaries. Set BN_INSTALL_VERSION in the pinned mirror example, or explicitly show where to put the latest manifest for the existing command."
+          },
+          {
+            "severity": "minor",
+            "path": "docs/release.md",
+            "line": 65,
+            "problem": "Following the candidate Cargo Git verification example with the maintainer's usual environment leaves the Cargo cache and target directory unisolated. Running the follow-up help command can also contact the release origin and write to the normal Beans cache, so the prescribed check is not offline.",
+            "evidence": "docs/release.md:61\u201369 requires isolated Cargo directories and offline help, but the command sets only --root for installation and provides no offline invocation. docs/release.md:179\u2013196 documents startup checks for help and version and identifies BN_NO_UPDATE_CHECK=1 as the offline control.",
+            "proposed_check": "Compare the example's environment and --root argument to the isolation requirements. Trace a help invocation with an expired startup cache through src/upgrade/notice.rs:112\u2013140.",
+            "remedy": "Set CARGO_HOME and CARGO_TARGET_DIR to disposable paths in the example. Run the version and help checks using the binary under the disposable install root with BN_NO_UPDATE_CHECK=1."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 53,
+            "problem": "The direct Cargo source-install command can exceed the four-job build cap when copied on a machine with more than four available CPUs.",
+            "evidence": "README.md:48 and :50 set CARGO_BUILD_JOBS=4 for their Make invocations, and :83 sets it for Cargo Git. The direct cargo install at :53 is a separate invocation without a job limit.",
+            "proposed_check": "Compare the standalone source-install commands and confirm each Cargo build invocation receives the four-job cap.",
+            "remedy": "Prefix the direct path install with CARGO_BUILD_JOBS=4."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R14",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R15",
+          "status": "fixed"
+        },
+        {
+          "finding": 3,
+          "group": "R16",
+          "status": "fixed"
+        },
+        {
+          "finding": 4,
+          "group": "R17",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r3-fixture/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "a691d42d40f38e71da5992760f065ae2eddb35fbb4f31bfa5383863f9abbb14f",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-r3-fixture/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "a691d42d40f38e71da5992760f065ae2eddb35fbb4f31bfa5383863f9abbb14f",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-r4-behavior/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "1b35ef26db5a2c73d93daf3c03ea3d76dd84c78eb924258a2b6a3cbc3b122f13",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": ".github/workflows/ci.yml",
+            "line": 36,
+            "problem": "The guard enforces the frozen export's digest only when the export exists as a regular file. If a change deletes the export, renames it, or replaces it with a directory or symlink, the digest check is skipped and CI still passes. The contract says the frozen export SHA-256 stays 8cbbe31c\u20262a39, but loss of the export is never reported. The exemption itself stays exact: descendants and symlinks are still scanned, so the gap is only the missing provenance check.",
+            "evidence": "if [ -f \"$historical_export\" ] && [ ! -L \"$historical_export\" ]; then if ! printf '%s  %s\\n' '8cbbe31c\u2026' \"$historical_export\" | sha256sum --check --status; then \u2026 exit 1; fi; exceptions+=(\u2026); fi \u2014 there is no else branch, so a missing or non-regular export goes straight on to the scan without an error.",
+            "proposed_check": "In a disposable clone, run `git rm tests/fixtures/native-baseline/cmd/bn/testdata/beans_export_2026-09-10.jsonl && git commit -m x`, then execute the extracted guard block. It exits 0. Also check whether any other tracked test reads that path; if one does, deletion is already caught elsewhere and this finding is moot.",
+            "remedy": "Add an else branch that reports `::error::$historical_export is missing or not a regular file` and exits 1. This makes the digest check unconditional; the exact-path exclusion is still added only after that check passes."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R20",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-behavior/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "1b35ef26db5a2c73d93daf3c03ea3d76dd84c78eb924258a2b6a3cbc3b122f13",
+        "findings": [
+          {
+            "severity": "important",
+            "path": ".github/workflows/ci.yml",
+            "line": 36,
+            "problem": "Deleting the frozen export or replacing it with a symlink whose target contains no retired reference lets the repository-location check pass without verifying the required provenance digest.",
+            "evidence": "Lines 36\u201342 verify the digest only when the checkout path is a regular file and is not a symlink. There is no failure branch for a missing or nonregular path. Lines 63\u201368 reject symlinks only when their target bytes contain the retired path.",
+            "proposed_check": "Run the exact guard block in a disposable checkout with the frozen export removed and no other retired references. Repeat with the export replaced by a tracked symlink to a clean target. Both cases must fail.",
+            "remedy": "Require the exact path to have a tracked regular-file entry and verify that entry's blob against the pinned SHA-256 before adding the exception."
+          },
+          {
+            "severity": "important",
+            "path": ".github/workflows/ci.yml",
+            "line": 43,
+            "problem": "The regular-file scan can miss a retired reference present in a tracked blob when checkout changes the file's encoding. A tracked PowerShell script with a UTF-16LE working-tree encoding is one concrete case.",
+            "evidence": "Line 43 runs git grep without --cached, so it searches working-tree bytes. A working-tree-encoding=UTF-16LE attribute can produce UTF-16LE checkout bytes while Git stores UTF-8 in the index. The fixed search pattern is absent from the checkout bytes because the ASCII characters are interleaved with NULs. The supplemental index scan covers only symlink entries.",
+            "proposed_check": "In a disposable repository, stage a UTF-16LE script containing the retired URL under a working-tree-encoding=UTF-16LE attribute. Compare the guard's grep invocation with the same invocation using --cached. The tracked UTF-8 copy must be detected.",
+            "remedy": "Add --cached to the regular-file git grep so both scans inspect tracked content from the index."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R20",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R21",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-docs/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "afa0771205f2252c895bcb8d5a5ce2bea452fd7bb37e05616a4e7ac39b78df72",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "docs/cli.md",
+            "line": 249,
+            "problem": "The plain-output example `upgrading bn v0.5.0 -> v0.5.1` describes a transition that the default path cannot perform. A v0.5.0 binary compiles the retired default base. Any v0.5.1 manifest it reaches, for example through a GitHub transfer redirect, lists operatorworks asset URLs. The v0.5.0 validator requires `url == <its base>/download/<tag>/bn-<target>`, so it rejects the manifest with \"asset URL is outside the release\". The v0.5.0 startup notice also cannot fire, because it validates against the same base. Existing installations are therefore stranded. A user following this example would expect `bn upgrade` on v0.5.0 to work, which conflicts with the intent that fresh reinstalls replace old binaries and that no redirect or bridge exists. README.md:68-70 only says earlier *manifests* are unusable. It never says earlier *binaries* cannot self-upgrade or must be reinstalled.",
+            "evidence": "docs/cli.md:248-249 `upgrading bn v0.5.0 -> v0.5.1`; src/upgrade/manifest.rs:78 `if *url != format!(\"{base}/download/{tag}/bn-{target}\") { return Err(invalid(\"asset URL is outside the release\")); }`; src/upgrade/notice.rs:138 validates the notice manifest against the same base; README.md:68-70 covers only historical manifests.",
+            "proposed_check": "Static check: run the v0.5.0 `manifest::validate` against a v0.5.1 manifest using base `https://github.com/mattsp1290/beans/releases`. Or run the existing manifest unit test with the `outside` URL case, using the operatorworks URL as the asset and the retired base as `base`.",
+            "remedy": "Change the example to a transition between two new-origin releases (for example `v0.5.1 -> v0.5.2`). Add one sentence to README Install: v0.5.0 and earlier binaries cannot `bn upgrade` to v0.5.1+ through their compiled default, so reinstall them with the installer, or run once with `BN_RELEASE_BASE_URL=https://github.com/operatorworks/beans/releases`."
+          },
+          {
+            "severity": "minor",
+            "path": "docs/release.md",
+            "line": 72,
+            "problem": "The prepublication Cargo Git check sets `BN_VERSION=\"$TAG\"` and then asserts `bn --version` equals `bn $TAG`. build.rs embeds a non-empty BN_VERSION verbatim, so this assertion passes for any revision that compiles. It does not show that the candidate SHA carries the release version (Cargo.toml `version`) or that the candidate corresponds to the tag. A reader may treat it as version validation of the candidate, while the real check happens only later in the `validate` job.",
+            "evidence": "build.rs:55-62 `let version = env::var(\"BN_VERSION\").ok().filter(|s| !s.trim().is_empty())...; println!(\"cargo:rustc-env=BN_VERSION={version}\")`; docs/release.md:69 `BN_VERSION=\"$TAG\" ...` and :72 `test \"$(... --version)\" = \"bn $TAG\"`.",
+            "proposed_check": "Static: at the candidate SHA, compare `git show \"$CANDIDATE_SHA\":Cargo.toml | sed -n '/^\\[package\\]/,/^\\[/s/^version = \"\\(.*\\)\"$/\\1/p'` with `${TAG#v}`. The documented block does not do this today.",
+            "remedy": "Add that one-line Cargo.toml version check against the candidate SHA to the block, or state explicitly that the `--version` assertion only confirms BN_VERSION embedding."
+          },
+          {
+            "severity": "minor",
+            "path": "docs/release.md",
+            "line": 61,
+            "problem": "The mandatory prepublication Cargo Git validation sits in the manifest-contract section and is not referenced from the numbered Release checklist (lines 112-127). A maintainer following steps 1-7 goes from dry run (step 2) to owner approval and tag push (steps 3-4) without the candidate-revision install. Yet the migration's acceptance treats that install as a publication blocker, and the post-publication `--tag` repeat is also absent from step 7.",
+            "evidence": "docs/release.md:61 `Before publication validate Cargo Git against the pushed candidate revision.`; :78 `After publication repeat with --tag`; checklist :118-127 has no corresponding step. The plan (02-install-and-upgrade-verification.md:30) says `Failure blocks publication until resolved`.",
+            "proposed_check": "Static: grep the Release checklist section for `Cargo Git` or `CANDIDATE_SHA`. It currently has no match.",
+            "remedy": "Add to checklist step 2: run the Cargo Git candidate check (link to the block) on the merged SHA. Add to step 7: repeat it with `--tag`."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 83,
+            "problem": "The file-mirror recipe builds `file://$mirror/releases` without requiring `$mirror` to be absolute. If `mirror=relmirror`, both manifest.py and install.sh form `file://relmirror/releases/...`. curl parses `relmirror` as a host and rejects the URL, so the installer fails with \"could not download\" even though the mirror is correctly populated. The exact-equality check also means the manifest base and BN_RELEASE_BASE_URL must use the identical spelling.",
+            "evidence": "README.md:79-83 uses `--base-url \"file://$mirror/releases\"` and `BN_RELEASE_BASE_URL=\"file://$mirror/releases\"`; distribution/install.sh:113 accepts any `file://*`; distribution/manifest.py:41-46 concatenates the base verbatim.",
+            "proposed_check": "In a disposable dir: `mirror=m; mkdir -p m; curl -fsS file://m/x` fails with a host-related error, while `curl -fsS \"file://$PWD/m/x\"` reaches a file lookup.",
+            "remedy": "State that `$mirror` must be an absolute path, or start the block with `mirror=$(cd \"$mirror\" && pwd -P)`."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R25",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R26",
+          "status": "fixed"
+        },
+        {
+          "finding": 3,
+          "group": "R27",
+          "status": "fixed"
+        },
+        {
+          "finding": 4,
+          "group": "R28",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-docs/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "afa0771205f2252c895bcb8d5a5ce2bea452fd7bb37e05616a4e7ac39b78df72",
+        "findings": [
+          {
+            "severity": "important",
+            "path": "README.md",
+            "line": 72,
+            "problem": "When v0.5.1 is publicly available as a prerelease but v0.5.0 is still latest, the documented v0.5.1 pin downloads the v0.5.0 installer. The pin selects the manifest only after the script has been fetched, so this route can run the retired-origin installer even though a compatible pinned installer is already available.",
+            "evidence": "README.md:27 fetches releases/latest/download/install.sh, and lines 72\u201373 reuse that script with BN_INSTALL_VERSION. The release workflow publishes the prerelease before promotion at lines 264\u2013267, and lines 293\u2013299 fetch the installer directly from the pinned tag.",
+            "proposed_check": "Trace both installer URLs with v0.5.0 still latest and v0.5.1 published as a prerelease. Confirm that the README route selects the historical script and the smoke workflow route selects the v0.5.1 script.",
+            "remedy": "Show the installer download URL for the pinned tag and limit the promotion prerequisite to commands that use the latest route."
+          },
+          {
+            "severity": "important",
+            "path": "README.md",
+            "line": 83,
+            "problem": "A reader who stages the four mirror assets and sets mirror can copy the example with dest unset. A valid mirror then installs over the default $HOME/.local/bin/bn instead of a separate destination.",
+            "evidence": "README.md:73\u201383 explains where to stage the assets but never initializes or requires dest. distribution/install.sh:140 falls back to $HOME/.local/bin when BN_INSTALL_DIR is empty, and line 174 replaces bn there after verification.",
+            "proposed_check": "Trace the final command with dest unset and a valid mirror. In a disposable fixture, use a temporary HOME and a sentinel at .local/bin/bn to confirm which path is replaced.",
+            "remedy": "Initialize dest to a disposable directory in the example, or require a nonempty dest in the same command that invokes the installer."
+          },
+          {
+            "severity": "important",
+            "path": "docs/release.md",
+            "line": 72,
+            "problem": "The prepublication Cargo Git probe can exit successfully after the installed binary reports the wrong version. In an ordinary shell, the failed version assertion does not stop the following help command, whose success becomes the result of the block.",
+            "evidence": "docs/release.md:65\u201374 presents the version assertion and help invocation as separate commands with no fail-fast guard. The prepublication checklist in .agents/plans/operatorworks-migration/02-install-and-upgrade-verification.md:30 requires both checks and treats a failure as a publication blocker.",
+            "proposed_check": "Run the two verification lines against a disposable stub that prints a different version and returns zero for --help. The combined check should exit nonzero.",
+            "remedy": "Run the install and verification commands in a fail-fast subshell, or chain them so the block succeeds only when installation, the exact version assertion and help all succeed."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R22",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R23",
+          "status": "fixed"
+        },
+        {
+          "finding": 3,
+          "group": "R24",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-docs-grok-retry/grok/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "afa0771205f2252c895bcb8d5a5ce2bea452fd7bb37e05616a4e7ac39b78df72",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-r4-fixture/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "b8c8cca16c01e46eb5ae3172358f6ba8f31c155343cbfb6f6645190823381db4",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-r4-fixture/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "b8c8cca16c01e46eb5ae3172358f6ba8f31c155343cbfb6f6645190823381db4",
+        "findings": [
+          {
+            "severity": "important",
+            "path": ".github/workflows/ci.yml",
+            "line": 36,
+            "problem": "Deleting the frozen export or replacing it with a symlink to an innocuously named file skips digest verification. The repository-location check can succeed even though the required regular file at the pinned path is gone.",
+            "evidence": "Lines 36\u201342 verify the SHA-256 only when `[ -f \"$historical_export\" ] && [ ! -L \"$historical_export\" ]` is true. Lines 63\u201368 reject a symlink only if its target contains the retired repository path. Neither scan requires the frozen export to exist as a regular file.",
+            "proposed_check": "In a disposable checkout, remove the frozen export and run the exact repository-location check block. With no forbidden references elsewhere, the block reaches the end without checking the digest.",
+            "remedy": "Fail the check if the frozen export is missing, is a symlink, or is another non-regular file. Verify its pinned digest before adding the exact path to the exclusions."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R20",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-fixture-grok-retry/grok/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "b8c8cca16c01e46eb5ae3172358f6ba8f31c155343cbfb6f6645190823381db4",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-release/grok/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "c4aeac112917134e70ba3adc929c7b750514b5fbd70c54288864349d54823416",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-release/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "c4aeac112917134e70ba3adc929c7b750514b5fbd70c54288864349d54823416",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-release/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "c4aeac112917134e70ba3adc929c7b750514b5fbd70c54288864349d54823416",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-upgrade/grok/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "248ae20b475620ee66c188d00eaabd2c0bfed747e15622f299a802724f570218",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "correctness-upgrade/opus/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "248ae20b475620ee66c188d00eaabd2c0bfed747e15622f299a802724f570218",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "src/upgrade/notice.rs",
+            "line": 119,
+            "problem": "The upgrader and the startup notice each decide on their own which release base to use, and they disagree on one input. If BN_RELEASE_BASE_URL is set to a non-UTF-8 value (for example a file:// mirror path with non-UTF-8 bytes), `bn upgrade` fails with an error naming BN_RELEASE_BASE_URL. The startup notice instead treats `.ok()` as unset and quietly contacts the new default origin https://github.com/operatorworks/beans/releases. This contradicts the contract the new test states in tests/update_check.rs:92 (\"The startup notice selects the same default as the explicit upgrader\"). It also means an explicit mirror override can still produce an outbound request to the GitHub default. The new unset/empty tests pin this duplicated decision in two places, so a future default-source change must keep both copies in sync.",
+            "evidence": "notice.rs:119-122: `std::env::var(super::BASE_URL_ENV).ok().filter(|s| !s.is_empty()).unwrap_or_else(|| super::DEFAULT_BASE_URL.into())` versus src/cli/upgrade.rs:11-15: `Ok(value) if !value.is_empty() => value, Ok(_) | Err(VarError::NotPresent) => DEFAULT_BASE_URL.to_owned(), Err(e) => return Err(...)`. The `.ok()` in notice.rs maps VarError::NotUnicode to the default.",
+            "proposed_check": "Run `env BN_NO_UPDATE_CHECK= BEANS_HOME=$(mktemp -d) PATH=<request-logging curl shim dir> BN_RELEASE_BASE_URL=$(printf 'file:///tmp/\\377') bn --version`. Then confirm that the shim log contains https://github.com/operatorworks/beans/releases/latest/download/bn-manifest.json, while `bn upgrade --check` with the same environment exits 1 with a BN_RELEASE_BASE_URL error.",
+            "remedy": "Add one `pub(crate) fn base_url_from_env() -> Result<String, Error>` in src/upgrade/mod.rs that holds the cli/upgrade.rs match. Call it from both cli/upgrade.rs and notice::startup; startup returns early on Err, so it never falls back to the default."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R30",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-upgrade/sol/review.json",
+      "phase": "correctness",
+      "report": {
+        "request_id": "248ae20b475620ee66c188d00eaabd2c0bfed747e15622f299a802724f570218",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "maintainability-docs/grok/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "ea759edcc2f9f2534412ab45bd7b03a0f686878d55ab60335fefb03b8183330d",
+        "findings": [
+          {
+            "severity": "important",
+            "path": "README.md",
+            "line": 42,
+            "problem": "Rollback is specified twice in the install section, and the copies disagree. The intro still says `--version vX.Y.Z` is the rollback. Lines 68-70 say official manifests before v0.5.1 cannot be used. A reader picking a rollback tag, or an editor revising the floor, can follow the intro and miss the limit; this change updated the later copy and left the intro.",
+            "evidence": "README.md:42-43: \"`bn upgrade` manages installer-installed binaries; `--version vX.Y.Z` installs a specific release, which is also the rollback.\" README.md:68-70: \"Official GitHub manifest installs and upgrades require **v0.5.1 or newer**. Earlier official release manifests contain retired-origin URLs and cannot be used by the current installer/updater.\" docs/release.md:171: \"A user rolls back to a known-good v0.5.1+ release with `bn upgrade --version <older-tag>`\".",
+            "proposed_check": "Read README.md:42-43 beside README.md:68-70 and docs/release.md:171. The intro rollback sentence should name the same known-good v0.5.1+ limit as the release recovery sentence.",
+            "remedy": "Change the intro so `--version` rolls back only to a known-good v0.5.1+ tag, matching docs/release.md:171. Keep lines 68-70 as the reason, not a second rule."
+          },
+          {
+            "severity": "important",
+            "path": "docs/cli.md",
+            "line": 238,
+            "problem": "The Self-upgrade flag table still defines `--version` as installing any `vX.Y.Z` and calls that the downgrade and rollback path. The paragraph added at line 259, and docs/release.md:171, limit official manifests to v0.5.1+. The command reference agents are sent to still states the old rule, so a later floor edit has two CLI sentences to keep aligned and one was already missed.",
+            "evidence": "docs/cli.md:238: \"`--version <tag>` | Install exactly `vX.Y.Z`, without comparing versions; this is the downgrade and rollback path\". docs/cli.md:259: \"Official GitHub installation requires v0.5.1+ release manifests.\" docs/release.md:171 limits rollback to a known-good v0.5.1+ release. src/upgrade/manifest.rs rejects an asset URL that is not exactly `<base>/download/<tag>/bn-<target>`, which is why retired-origin historical manifests fail that rollback.",
+            "proposed_check": "Read the `--version` row at docs/cli.md:238 against docs/release.md:171. The flag row should require a known-good v0.5.1+ tag, the same limit as the release recovery sentence.",
+            "remedy": "State the v0.5.1+ known-good limit in the `--version` flag row so that row is the rollback rule, consistent with docs/release.md:171."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 56,
+            "problem": "The source-install block restates `make install` as an equivalent UI build plus `cargo install`. That copy already differs from the Makefile `install` target, which passes `--force`. Re-running the README command hits cargo's existing-binary refusal, while `make install` replaces the binary. The next edit to overwrite policy has two recipes.",
+            "evidence": "README.md:54-56 labels `make ui-install ui-build` followed by `CARGO_BUILD_JOBS=4 cargo install --locked --path .` as the \"Equivalent direct Cargo install\". Makefile:51-53 `install` runs `$(MAKE) ui-install ui-build` then `cargo install --locked --path . --force`.",
+            "proposed_check": "Compare the cargo install arguments in README.md:56 with the `install` recipe in the Makefile. The README form should match, aside from the `CARGO_BUILD_JOBS=4` prefix.",
+            "remedy": "Add `--force` to the README cargo install line so the restatement matches the Makefile `install` target."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R44",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R44",
+          "status": "fixed"
+        },
+        {
+          "finding": 3,
+          "group": "R37",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-docs/opus/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "ea759edcc2f9f2534412ab45bd7b03a0f686878d55ab60335fefb03b8183330d",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 86,
+            "problem": "The file-mirror recipe hardcodes the release tag `v0.5.1` four times: the manifest `--tag`, `--dir`, `--output` and the `cp` source. A maintainer or user mirroring any later release has to edit all four consistently. If they miss one, the manifest is generated for one tag but read from another directory, and the installer rejects it with an asset-URL or version mismatch. The Cargo Git recipe in docs/release.md already solves this with a required `TAG` variable, so the two recipes for the same release use different parameterization conventions. The README is not in the release checklist (release.md:125-140), so these literals will go stale on the next release.",
+            "evidence": "README.md:93-96: `python3 -S distribution/manifest.py --tag v0.5.1 \\ --base-url \"file://$mirror/releases\" --dir \"$mirror/releases/download/v0.5.1\" \\ --output \"$mirror/releases/download/v0.5.1/bn-manifest.json\"` and `cp -f \"$mirror/releases/download/v0.5.1/bn-manifest.json\" ...`. Compare docs/release.md:70: `: \"${TAG:?set the chosen release tag}\"`.",
+            "proposed_check": "grep -c 'v0.5.1' README.md (lines 86-99): count the tag literals inside the mirror subshell; confirm the release checklist in docs/release.md:123-140 has no step that updates README examples.",
+            "remedy": "Add `: \"${TAG:?set the release tag}\"` beside the `mirror`/`dest` guards and use `$TAG` for `--tag`, `--dir`, `--output` and the `cp` source, matching the release.md recipe. Keep the prose example as `v0.5.1`."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 23,
+            "problem": "The migration-era statement that v0.5.1 is the minimum official manifest version is written out in at least seven places: README.md:23-24, 68-70, 72-73; docs/cli.md:259; docs/release.md:55-57, 161, 171. Each copy uses different wording. Two are temporal: 'Before the first compatible promotion' (README:23-24) and 'For v0.5.0 and earlier installed binaries' (README:72-73). These are guidance for a one-time transition, but the stated intent is no users and no backward compatibility. Once v0.5.1 is promoted they become stale, and removing or adjusting them means finding and reconciling every copy across three files.",
+            "evidence": "README.md:23 `The latest-release command below requires v0.5.1 or newer to have been promoted to latest. Before the first compatible promotion, use the source-build path below.`; README.md:68 `Official GitHub manifest installs and upgrades require **v0.5.1 or newer**.`; README.md:72 `For v0.5.0 and earlier installed binaries, use a fresh installer`; docs/cli.md:259 `Official GitHub installation requires v0.5.1+ release manifests.`; docs/release.md:55 `Only official GitHub manifests from v0.5.1+ work with the current default origin.`; release.md:161 and 171 repeat `known-good v0.5.1+ release`.",
+            "proposed_check": "grep -n 'v0.5.1\\(+\\| or newer\\)\\|v0.5.0 and earlier\\|first compatible promotion' README.md docs/cli.md docs/release.md",
+            "remedy": "Keep the authoritative statement once, in docs/release.md:55-57 next to the manifest contract, and have the README and cli.md link to it. Drop the transitional sentences at README.md:23-24 and 72-73, or fold them into that single section."
+          },
+          {
+            "severity": "minor",
+            "path": "docs/cli.md",
+            "line": 259,
+            "problem": "The new cli.md paragraph restates install-path and source-update policy that the same section already states, and in different words. Lines 244-246 already say that Cargo/build-tree binaries are refused and to use `make install`. Line 262 repeats that 'Source/Cargo installations use source rebuilds for updates'. Line 262-263 also adds a separate default-selection sentence that belongs with the `BN_RELEASE_BASE_URL` definition at 253-257. The recognized Cargo bin directories (the `is_managed`/`cargo_bins` policy) are listed both at cli.md:244-245 and at README.md:111-112, and README.md:64-66 paraphrases the policy a third way. A change to `cargo_bins()` or `is_managed` now has to update three or four prose copies.",
+            "evidence": "docs/cli.md:244-246 `Binaries under $CARGO_HOME/bin, $HOME/.cargo/bin or a Cargo target/{debug,release} directory are refused unless forced; use make install for those.`; docs/cli.md:262 `Source/Cargo installations use source rebuilds for updates. Empty or unset BN_RELEASE_BASE_URL selects the default above.`; README.md:111-112 `The recognized Cargo bin directories are $CARGO_HOME/bin and $HOME/.cargo/bin.`; README.md:64-66 restates the protection.",
+            "proposed_check": "grep -n 'CARGO_HOME/bin\\|rebuild' README.md docs/cli.md docs/release.md",
+            "remedy": "Remove the cli.md:262 'Source/Cargo' sentence, because 244-246 already covers it. Move 'Empty or unset ... selects the default' into the 253-257 paragraph. In the README, keep one protection sentence and link to cli.md#self-upgrade for the exact path list instead of repeating it at 111-112."
+          },
+          {
+            "severity": "minor",
+            "path": "docs/verification.md",
+            "line": 135,
+            "problem": "The config-codec fixture provenance note is appended to the 'Git coordination qualification' section, which is unrelated. Fixture ownership and provenance are described at docs/verification.md:5-9, where `native-baseline/provenance.json` and the rule against regenerating expected values blindly are stated. A reader auditing whether a fixture still matches its recorded provenance reads lines 5-9 and does not find the exception. 'Current repository owner' is also a relative reference that becomes ambiguous after any future rename.",
+            "evidence": "docs/verification.md:125 `## Git coordination qualification` ... 135-138 `Config-codec corpus remote examples were mechanically substituted to the current repository owner ... these example rows are no longer untouched original oracle bytes.` versus 5-9 `Native tests own static inputs and expected values under tests/fixtures. native-baseline/provenance.json records original authored-file hashes...`.",
+            "proposed_check": "Static: confirm that the paragraph at lines 135-138 sits under the `## Git coordination qualification` heading (line 125) and is not adjacent to the fixture provenance paragraph at lines 5-9.",
+            "remedy": "Move the paragraph to directly follow line 9 in the opening fixtures paragraph. Name the corpus file (`tests/fixtures/expected/config-codec.json`) so readers can locate the exception, and drop 'current'."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R40",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R41",
+          "status": "dismissed"
+        },
+        {
+          "finding": 3,
+          "group": "R42",
+          "status": "fixed"
+        },
+        {
+          "finding": 4,
+          "group": "R39",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-docs/sol/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "ea759edcc2f9f2534412ab45bd7b03a0f686878d55ab60335fefb03b8183330d",
+        "findings": [
+          {
+            "severity": "important",
+            "path": "README.md",
+            "line": 47,
+            "problem": "A reader following the pre-release source-install route can copy one block and run three UI builds and two Cargo install commands. The checkout and explicit release-version instructions appear in a second source-install passage below the mirror recipe, so the reader has to assemble the intended procedure from both places.",
+            "evidence": "README.md:47\u201357 places `make release-build`, `make install`, and `make ui-install ui-build` followed by `cargo install` in one code block. Makefile:46\u201353 shows that each of the first two targets already runs `ui-install ui-build`. README.md:101\u2013112 separately supplies the clone URL and the versioned `make install` command.",
+            "proposed_check": "Trace the commands in the first source block through Makefile:32\u201339 and 46\u201353, then locate the checkout and version selection needed to perform a single full install.",
+            "remedy": "Put the checkout, toolchain prerequisites, and one `make install` command together. Give standalone builds and direct Cargo installs their own labeled snippets if both remain documented."
+          },
+          {
+            "severity": "minor",
+            "path": "docs/release.md",
+            "line": 71,
+            "problem": "The post-publication checklist tells the operator to switch the candidate check to `--tag`, but the copied recipe still requires a candidate SHA that the tagged install never uses. An operator who starts the rerun with the published tag alone stops at an unrelated prerequisite.",
+            "evidence": "The standalone `${CANDIDATE_SHA:?...}` expansion at line 71 aborts before Cargo runs. Line 89 instructs the operator to replace only `--rev \"$CANDIDATE_SHA\"` with `--tag \"$TAG\"`, and lines 138\u2013140 call for that published-tag rerun.",
+            "proposed_check": "Apply the substitution in line 89 with `TAG` set and `CANDIDATE_SHA` unset. Static shell evaluation shows that line 71 stops the recipe before the install.",
+            "remedy": "Place the required-value expansion directly in the `--rev` argument so the documented `--tag` substitution removes the SHA prerequisite as well."
+          },
+          {
+            "severity": "minor",
+            "path": "docs/verification.md",
+            "line": 135,
+            "problem": "A maintainer auditing config-codec fixture provenance must look under Git coordination qualification to learn why the encoded and decoded rows differ from the original oracle while their source identifiers remain unchanged.",
+            "evidence": "Lines 5\u20139 introduce expected fixture values and provenance. Lines 135\u2013138 document the config-codec substitutions and retained `source_sha` and `harness_sha256` under the heading at line 125, which otherwise covers Git locking, initialization, and process handling.",
+            "proposed_check": "Read the fixture provenance introduction and locate the explanation for the modified config-codec rows. The explanation currently appears only in the Git coordination section.",
+            "remedy": "Move the config-codec provenance note next to the fixture provenance introduction."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R37",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R38",
+          "status": "fixed"
+        },
+        {
+          "finding": 3,
+          "group": "R39",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-docs/grok/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "bb1c7b3bc417b7ac15e1af2d2b60149e16e0c76458f5cea78004b118295e145d",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "docs/cli.md",
+            "line": 246,
+            "problem": "Deciding whether `bn upgrade` will refuse a release-workflow binary at `target/<triple>/release/bn` (release.yml `BIN` is `target/${{ matrix.target }}/release/bn`, for example `target/x86_64-unknown-linux-musl/release/bn`) cannot be done from the self-upgrade paragraph that now defines the heuristic. That paragraph names `$CARGO_HOME/bin`, `$HOME/.cargo/bin`, and a Cargo `target/{debug,release}` directory as the recognized paths and says custom install roots outside them are not protected. `is_managed` also treats a `target` component followed by one intermediate component and then `debug` or `release` as managed, which is the layout of those release builds. The new closed wording freezes the narrower list as the operator-facing rule.",
+            "evidence": "docs/cli.md lines 244-247: \"Binaries under `$CARGO_HOME/bin`, `$HOME/.cargo/bin` or a Cargo `target/{debug,release}` directory are refused unless forced; use `make install` for those. Custom install roots outside these recognized paths are not protected by this heuristic.\" src/upgrade/install.rs documents \"below `target/{debug,release}` with an optional target triple in between\" and `is_managed` matches `target` with the profile at the next component or the one after that. Its test expects `/src/beans/target/x86_64-unknown-linux-musl/release/bn` to be managed. release.yml sets `BIN: target/${{ matrix.target }}/release/bn`.",
+            "proposed_check": "Static comparison of docs/cli.md lines 244-247 with `is_managed` in src/upgrade/install.rs and the `managed_paths_cover_cargo_bins_and_build_trees` expectation for `target/x86_64-unknown-linux-musl/release/bn`.",
+            "remedy": "Describe the recognized set as Cargo bin directories and any path whose `target` component is followed immediately by `debug` or `release`, or by one component and then `debug` or `release`. Leave the custom-root sentence for paths outside that rule."
+          },
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 46,
+            "problem": "Removing the binary just installed is a single command, `rm \"$HOME/.local/bin/bn\"`, placed in the installer/upgrade paragraph. The new file-mirror recipe installs to `$dest/bn`, and both `make install` and the Cargo Git recipe install into Cargo's configured bin directory. Following the only removal sentence after those journeys deletes the default installer path and leaves the binary the reader just installed.",
+            "evidence": "README.md line 46 is `rm \"$HOME/.local/bin/bn\"`. Lines 48-53 and 101-105 install with `make install` and `cargo install --git` into Cargo's configured bin directory (line 50). Lines 89-97 set `BN_INSTALL_DIR` to `$dest` and run `distribution/install.sh`.",
+            "proposed_check": "Static check of the README Install section: each documented destination (default `$HOME/.local/bin`, `$dest`, Cargo bin) has a removal sentence that names that same path.",
+            "remedy": "Scope the existing `rm` to the default installer location, and state `$dest/bn` and Cargo's bin directory next to the mirror and source/Cargo Git recipes."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R48",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R49",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-docs/opus/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "bb1c7b3bc417b7ac15e1af2d2b60149e16e0c76458f5cea78004b118295e145d",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "docs/release.md",
+            "line": 88,
+            "problem": "The post-publication Cargo Git check, used in release checklist step 7 (docs/release.md:139-140), is not a runnable recipe. The release operator must hand-edit the verbatim script at lines 67-83 and replace the whole `--rev \"${CANDIDATE_SHA:?...}\"` argument with `--tag \"$TAG\"`. So the command run after publication is never the reviewed bytes. The packet says the release-doc recipes were executed verbatim, but the post-publication variant cannot be. Every release repeats this manual surgery, and a wrong edit can silently test the wrong ref. For example, leaving `--rev` in place with a stale CANDIDATE_SHA still passes the version check, because BN_VERSION is injected from TAG.",
+            "evidence": "docs/release.md:73-74 `cargo install --locked --git https://github.com/operatorworks/beans.git \\ --rev \"${CANDIDATE_SHA:?set the pushed candidate SHA}\" --bin bn --root \"$lab/root\" beans`; :88-89 `After publication, set TAG and repeat the probe with the entire --rev argument replaced by --tag \"$TAG\".`; :139-140 `Repeat the [Cargo Git candidate check] using the published --tag.`",
+            "proposed_check": "Static: confirm that no copy of the block at docs/release.md:67-83 can run the published-tag probe without editing it. Also confirm that the post-publication form was not among the verbatim-executed recipes listed in the packet.",
+            "remedy": "Choose the ref inside the same block: `if [ -n \"${CANDIDATE_SHA:-}\" ]; then set -- --rev \"$CANDIDATE_SHA\"; else set -- --tag \"$TAG\"; fi`, and pass `\"$@\"` to cargo install. Then lines 88-89 and checklist step 7 become 'unset CANDIDATE_SHA and rerun the same block'."
+          },
+          {
+            "severity": "minor",
+            "path": "docs/cli.md",
+            "line": 260,
+            "problem": "This change adds a third copy of the README install-path inventory, and the copy includes the toolchain pins. The next Rust or Node pin bump (rust-toolchain.toml, README.md:49-50, docs/verification.md:71) now also requires editing docs/cli.md:262. Otherwise the CLI reference advertises a stale compiler. docs/release.md:59-60 repeats the same path list again. Both docs already link to README#install, which owns these details.",
+            "evidence": "docs/cli.md:260-262 `See [README install paths](../README.md#install) for latest and pinned installers, exact-base file mirrors, full make install (Rust 1.98.1 and Node 24), and CLI-only Cargo Git installs with placeholder UI.`; README.md:49-50 `With Rust 1.98.1 and Node 24`; docs/release.md:59-60 `See [all install paths](../README.md#install) for latest/pinned installers, exact-base file mirrors, full source installs and CLI-only Cargo Git installs.`",
+            "proposed_check": "`git grep -n 'Node 24' -- README.md docs/` shows the pin duplicated in docs/cli.md, outside the README install section.",
+            "remedy": "Reduce docs/cli.md:260-262 to the v0.5.1+ sentence plus a bare link to README#install, and drop the parenthetical toolchain and path enumeration. Optionally trim docs/release.md:59-60 the same way."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R47",
+          "status": "dismissed"
+        },
+        {
+          "finding": 2,
+          "group": "R42",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-docs/sol/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "bb1c7b3bc417b7ac15e1af2d2b60149e16e0c76458f5cea78004b118295e145d",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "README.md",
+            "line": 105,
+            "problem": "Changing the Cargo Git install pin requires editing the same version twice. If a reader changes only `--tag`, Cargo can install the requested source while `bn --version` and update comparisons still use the old embedded version.",
+            "evidence": "README.md:105 sets `BN_VERSION=v0.5.1` and `--tag v0.5.1` independently. build.rs:55\u201362 embeds an explicit `BN_VERSION` before consulting Git. docs/cli.md:240\u2013242 describes how self-upgrade compares the embedded version.",
+            "proposed_check": "In a scratch copy of the example, change only `--tag`. Trace the version selection in build.rs:55\u201362 to confirm that the banner would still report v0.5.1.",
+            "remedy": "Set `TAG=v0.5.1` once in the example and use `\"$TAG\"` for both `BN_VERSION` and `--tag`."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R46",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-guard/grok/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "312aefd8859534f8607efc17de92b332bba4a77addba7a102c802dc2214591aa",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "maintainability-final-guard/opus/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "312aefd8859534f8607efc17de92b332bba4a77addba7a102c802dc2214591aa",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "maintainability-final-guard/sol/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "312aefd8859534f8607efc17de92b332bba4a77addba7a102c802dc2214591aa",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": ".github/workflows/ci.yml",
+            "line": 62,
+            "problem": "Auditing the historical-plan exemption requires checking two path-matching rules to establish that nested plans and similarly named sibling paths receive the same treatment for regular files and symlinks. The shared directory variable leaves both rules in place.",
+            "evidence": "Line 62 excludes symlinks with `not path.startswith(plans)`. Line 68 excludes regular files with the Git pathspec `:(exclude)${historical_plans}**`. The `git ls-files` call at line 48 currently lists entries without that pathspec.",
+            "proposed_check": "Check that the same Git pathspec excludes nested entries under `.agents/plans/` from both scans while retaining entries under `.agents/plans-extra/`. Confirm that `git ls-files` still returns the frozen export for its mode, stage, and digest checks.",
+            "remedy": "Define the plan exclusion pathspec once and pass it to both `git ls-files` and `git grep`. Remove the Python prefix check and keep the exact frozen-export exclusion on `git grep`."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R31",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-release/grok/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "cc36ec7a5b95227aef26d8e1bb4f7b26e788564b54de84c4c3e028df23732974",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "maintainability-final-release/opus/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "cc36ec7a5b95227aef26d8e1bb4f7b26e788564b54de84c4c3e028df23732974",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "maintainability-final-release/sol/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "cc36ec7a5b95227aef26d8e1bb4f7b26e788564b54de84c4c3e028df23732974",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": ".github/workflows/release.yml",
+            "line": 212,
+            "problem": "Adding an inline comment to the installer's default URL assignment leaves the selected release origin unchanged but breaks the package gate. The gate runs after CI and all four release builds, so even a comment edit can force a full rebuild and require a matching workflow edit.",
+            "evidence": "distribution/install.sh:10 assigns default_base and line 104 uses it when BN_RELEASE_BASE_URL is unset or empty. The workflow regex at line 212 requires the closing quote to end the line, and line 214 fails if the regex finds no match. The package job at line 182 depends on the build matrix.",
+            "proposed_check": "In a disposable copy of the installer, append ` # Default release origin` to line 10. The shell still assigns the same URL, while the exact regex at workflow line 212 no longer matches.",
+            "remedy": "Reuse the existing network-free curl-shim checks against the packaged installer and Linux x86_64 binary. Assert that each requests the manifest URL formed from the verified repository base, and retain the independent checks of the packaged manifest."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R32",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-upgrade/grok/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "d2fa44fcdbabf923f018d94dd7c53a11086125146266e0e8ec67981c105db85c",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "maintainability-final-upgrade/opus/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "d2fa44fcdbabf923f018d94dd7c53a11086125146266e0e8ec67981c105db85c",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "distribution/tests/run_tests.py",
+            "line": 95,
+            "problem": "`test_new_origin_manifest` looks like a check that the new origin matches the published defaults, but it isn't one. It only feeds an arbitrary base string to manifest.py and checks that the string is echoed into the asset URLs, which `test_manifest_fields_and_digests` (lines 76-93) and `test_manifest_strips_trailing_slash` already cover with `https://example.test/releases`. It never reads install.sh's `default_base` or the Rust `DEFAULT_BASE_URL`, so it still passes if either default diverges. The cost: a maintainer reading the suite will assume manifest/default origin agreement is tested here, and any future origin change has one more hardcoded literal to edit that protects nothing. The real cross-check lives in `test_unset_and_empty_override_use_default_without_network` and the release.yml package assertion.",
+            "evidence": "run_tests.py:95-100 `base = \"https://github.com/operatorworks/beans/releases\"; data = json.loads(self.generate(base)); self.assertEqual(data[\"assets\"], {t: base + \"/download/v1.2.3/bn-\" + t for t in TARGETS})`. Compare manifest.py:41-46 `base = args.base_url.rstrip(\"/\")` ... `\"%s/download/%s/bn-%s\" % (base, args.tag, t)`, which is base-agnostic and already asserted at run_tests.py:87-90.",
+            "proposed_check": "Static: edit install.sh line 10 `default_base` to any other HTTPS URL and confirm `test_new_origin_manifest` still passes, while `test_unset_and_empty_override_use_default_without_network` fails.",
+            "remedy": "Delete `test_new_origin_manifest`. Default-origin agreement is already enforced by the curl-shim default test and the release package assertion."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R45",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-upgrade/sol/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "d2fa44fcdbabf923f018d94dd7c53a11086125146266e0e8ec67981c105db85c",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "distribution/tests/run_tests.py",
+            "line": 95,
+            "problem": "The new-origin manifest test duplicates the existing all-target URL assertion. A maintainer changing the expected asset path has to update two tests for the same generator behavior. The new test supplies the repository URL itself, so it cannot catch a mismatch between the release workflow, installer, and Rust defaults.",
+            "evidence": "At lines 69\u201374, generate passes the supplied base directly to manifest.py via --base-url. Lines 76\u201393 already check generated asset URLs for every target. Lines 95\u2013100 repeat that check with the Operatorworks base. The generator only strips trailing slashes and appends the same tag and target suffix for every supplied base.",
+            "proposed_check": "Compare the two tests and confirm that the asset URL assertions differ only in the supplied base.",
+            "remedy": "Use the Operatorworks release base in test_manifest_fields_and_digests and remove test_new_origin_manifest. Keep the installer default and packaged artifact checks at their existing entry points."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R45",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-fixture/grok/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "a066f0020b50fc5cfb13dcbe2aaa46822ff00af6c80bbbd565a59b60c38cf8bc",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "maintainability-fixture/opus/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "a066f0020b50fc5cfb13dcbe2aaa46822ff00af6c80bbbd565a59b60c38cf8bc",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "docs/verification.md",
+            "line": 135,
+            "problem": "The only record that config-codec.json's provenance no longer covers its example remote rows sits under the unrelated '## Git coordination qualification' heading. Someone auditing fixture provenance would start from the corpus/provenance description at lines 5-9 ('Native tests own static inputs and expected values under tests/fixtures ... provenance.json records original authored-file hashes'). They would not find this caveat there, and could wrongly treat the unchanged source_sha/harness_sha256 in config-codec.json as vouching for every row. Plan 01 asked for the note 'alongside the corpus description'.",
+            "evidence": "docs/verification.md:125-138: the '## Git coordination qualification' section ends with 'Config-codec corpus remote examples were mechanically substituted ... The original `source_sha` and `harness_sha256` provenance fields remain unchanged; these example rows are no longer untouched original oracle bytes.' The fixture/provenance policy is at lines 5-9 under the top-level intro. Plan 01-location-and-contracts.md:9 says 'Record the mechanical substitution in docs/verification.md alongside the corpus description'.",
+            "proposed_check": "Static: confirm that lines 125-138 are the only mention of config-codec.json provenance in docs/verification.md and that they sit under the Git coordination heading rather than the fixture/provenance paragraph (lines 5-9).",
+            "remedy": "Move the three-sentence paragraph so it directly follows line 9 in the fixture/provenance intro. Do not change its wording."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R39",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-fixture/sol/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "a066f0020b50fc5cfb13dcbe2aaa46822ff00af6c80bbbd565a59b60c38cf8bc",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "maintainability-guard/grok/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "76f1e626d7fbfd4be3f3d433b282a8afc8ecb88f232bab24e5a5eed9e03d4055",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "maintainability-guard/opus/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "76f1e626d7fbfd4be3f3d433b282a8afc8ecb88f232bab24e5a5eed9e03d4055",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": ".github/workflows/ci.yml",
+            "line": 61,
+            "problem": "The historical-plans exemption is a duplicated decision, written once in Python and once as a git pathspec. Suppose a maintainer narrows, renames or extends that exemption, for example to a single plan subdirectory, and edits only the `git grep` pathspec at line 67. The symlink scan at line 61 then still uses the old prefix and silently enforces a different exemption set, or the reverse. The contract says only historical .agents/plans and the exact export are exempt. Each language's copy can drift without any failing check, because the 22-case validation was a one-time extraction rather than a committed test.",
+            "evidence": "Line 61: `if mode == b'120000' and not path.startswith(b'.agents/plans/'):`. Line 67: `':(exclude).agents/plans/**' \":(exclude)$historical_export\"`. The export path and needle are already hoisted into shell variables at lines 31-33 and passed to Python as argv at line 37, but the plans prefix is not.",
+            "proposed_check": "Static check: run `grep -n 'agents/plans' .github/workflows/ci.yml` and confirm it shows two independent literals (lines 61 and 67) and no shared variable.",
+            "remedy": "Add `historical_plans=.agents/plans/` next to `historical_export` at line 33. Pass it as a third argv to the Python block and use it in the `startswith` check. Use `\":(exclude)${historical_plans}**\"` in the git grep pathspec. This puts every exemption decision in one place, with no new layer."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R31",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-guard/sol/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "76f1e626d7fbfd4be3f3d433b282a8afc8ecb88f232bab24e5a5eed9e03d4055",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": ".github/workflows/ci.yml",
+            "line": 61,
+            "problem": "Verifying that a historical plan keeps the same exemption when it changes between a regular file and a symlink requires reconciling two independently defined directory rules. Editing either rule alone can make an identical retired reference pass or fail based on the tracked file type.",
+            "evidence": "Line 61 excludes symlink targets with Python's path.startswith(b'.agents/plans/'). Lines 66\u201367 separately exclude regular contents with the Git pathspec ':(exclude).agents/plans/**'. Both encode the same historical-plan directory.",
+            "proposed_check": "Use the existing disposable guard probes to confirm that a regular file and a symlink containing the retired owner/repository both pass under .agents/plans/ and both fail under a similarly named sibling directory.",
+            "remedy": "Define the historical-plan directory once in the shell block and use it to construct both the Python prefix and the Git exclusion pathspec. Keep the frozen export validation on its exact path."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R31",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-release/grok/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "8a8c12ab56950535271671f311402eb727437e0fd9d852340ca42ef8aea394a3",
+        "findings": [],
+        "coverage_gaps": []
+      },
+      "dispositions": []
+    },
+    {
+      "artifact": "maintainability-release/opus/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "8a8c12ab56950535271671f311402eb727437e0fd9d852340ca42ef8aea394a3",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": ".github/workflows/release.yml",
+            "line": 213,
+            "problem": "The new package assertion re-implements, inline, the manifest decisions that `distribution/manifest.py` made one step earlier from the same inputs. Only three of its assertions check something new: line 208 (the hard-coded base equals the base derived from `GITHUB_REPOSITORY`), line 211 (Rust `DEFAULT_BASE_URL` equals the base) and line 212 (installer `default_base` equals the base). The rest repeats `manifest.py`: the schema is set to 1, the target set is copied from `TARGETS`, `sha256` is recomputed over the same files, tag/version are derived from `--tag`, and asset URLs are formatted from the `GITHUB_REPOSITORY` base, which line 208 has already equated with the literal. This leaves the four-target list and the schema-1 shape defined in three places: `manifest.py` `TARGETS`, the build matrix, and this heredoc. Concrete cost: adding a target, or bumping the schema in `manifest.py`, now also needs an edit to untested inline Python in YAML. A reader also has to work out that lines 213-223 can only fail if `manifest.py` is wrong, and that `distribution/tests/run_tests.py` already owns that responsibility.",
+            "evidence": "release.yml:196-198 runs `manifest.py --tag \"$BN_VERSION\" --base-url \"https://github.com/$GITHUB_REPOSITORY/releases\"`. manifest.py:13 has `TARGETS = (\"linux-x86_64\", ...)`, :43 sets `\"schema\": 1`, :46 builds `\"%s/download/%s/bn-%s\" % (base, args.tag, t)`, and :47 uses `digest(paths[t])`. release.yml:214 has `targets = {'linux-x86_64', 'linux-aarch64', 'macos-x86_64', 'macos-aarch64'}`, :215 checks `manifest['schema'] == 1`, :218 recomputes `hashlib.sha256(...)`, and :222 checks `url == f\"{base}/download/{manifest['tag']}/bn-{target}\"`. Line 208 already asserts `base == f\"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases\"`.",
+            "proposed_check": "Static check: delete lines 213-223 locally and confirm that every mutation in the lead's 8-case package probe which still fails is one against the release defaults (wrong repository, Rust/installer default). Then confirm that the schema, digest-key, digest-value and version cases are rejected by `distribution/tests/run_tests.py` against `manifest.py` output.",
+            "remedy": "Keep the step's unique decision: the literal base equals the `GITHUB_REPOSITORY` base, the Rust default and the installer default. Replace the manifest re-derivation with a single comparison of the packaged manifest's asset URLs against that base, i.e. lines 222-223 only. Leave schema, target-set and digest validation to `manifest.py` and its existing distribution tests, so the target list and schema shape stay defined in one place."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R33",
+          "status": "dismissed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-release/sol/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "8a8c12ab56950535271671f311402eb727437e0fd9d852340ca42ef8aea394a3",
+        "findings": [
+          {
+            "severity": "important",
+            "path": ".github/workflows/release.yml",
+            "line": 211,
+            "problem": "The package job makes valid source formatting a release requirement. Changing the installer's default URL assignment to single quotes preserves the requested URL and passes the installer behavior tests, but the package job fails after all four platform builds because its regex requires double quotes.",
+            "evidence": "Lines 209\u2013212 read the Rust and shell sources and call `.group(1)` on regex matches. The installer regex requires `default_base=\"...\"` on its own line. The build jobs already run the installer tests and the Linux native CLI journeys, and the packet records that both suites verify the exact default request URL with the override unset and empty.",
+            "proposed_check": "In a disposable copy, change only the quotes around `default_base` in distribution/install.sh to single quotes. Run the existing installer tests and the package assertion block against the same matching fixture. The installer test should still pass, while the package assertion should fail at `.group(1)`.",
+            "remedy": "Remove the two source-text assertions. Keep the package checks for the expected repository, manifest URLs and digests, and rely on the existing required behavior tests to verify the installer and Rust default requests."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R32",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-upgrade/grok/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "6d488c87c31e4b9437f1e4097d633189e9e13b755bec35cc5c18d60abf805965",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "tests/native/upgrade.rs",
+            "line": 337,
+            "problem": "The empty BN_RELEASE_BASE_URL case is not assigned in the test. Releases::command always exports that variable from its base argument, the loop passes \"\", and only the unset arm then env_removes it. A reader who stops command() from publishing an empty base, or who points command() at the sandbox file:// base while cleaning the call, keeps both iterations green while the empty override is no longer executed. That is the regression the empty-override mutation already showed the previous tests missed.",
+            "evidence": "fn command(&self, base: &str, args: &[&str]) -> Command { ... .env(\"BN_RELEASE_BASE_URL\", base) ... } and in upgrade_default_source_with_unset_and_empty_override: let mut command = r.command(\"\", &[\"upgrade\", \"--check\", \"--json\"]); command.env(\"PATH\", &shim).env(\"REQUEST_LOG\", &log); if !empty { command.env_remove(\"BN_RELEASE_BASE_URL\"); }. The empty==true arm never mentions BN_RELEASE_BASE_URL. tests/update_check.rs and distribution/tests/run_tests.py assign \"\" in the empty arm itself.",
+            "proposed_check": "Static check: the empty==true arm never sets BN_RELEASE_BASE_URL; coverage exists only because command() publishes the \"\" argument. Optional probe: in command(), skip .env(\"BN_RELEASE_BASE_URL\", base) when base.is_empty() and rerun cargo test --locked --test native_cli upgrade_default_source_with_unset_and_empty_override -- --exact. A pass means the empty override is unenforced.",
+            "remedy": "After command(), set both cases in the loop: env_remove(\"BN_RELEASE_BASE_URL\") for unset and env(\"BN_RELEASE_BASE_URL\", \"\") for empty, matching tests/update_check.rs. Pass the real sandbox base into command() so an empty string is not the case discriminator."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R43",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-upgrade/opus/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "6d488c87c31e4b9437f1e4097d633189e9e13b755bec35cc5c18d60abf805965",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "src/upgrade/notice.rs",
+            "line": 207,
+            "problem": "The diff swaps the opaque base strings \"one\" for `super::super::DEFAULT_BASE_URL` in three `check` calls, and rustfmt expands each call to about 9 lines. `check` takes `base` as a plain string and only compares it for equality with the cached `base`. The constant has no semantic role here, so the test proves nothing about default-source selection. A reader of this test, or of the plan item \"notice default/cache-source tests\", will wrongly think it covers the default. That coverage actually lives in tests/update_check.rs. The test now also mixes the corruption, rollback, unknown-field, source-change and source-flip cases across literals \"one\"/DEFAULT, \"two\" and \"three\", which makes the cache-transition sequence harder to follow.",
+            "evidence": "notice.rs:210-261 calls check(dir.path(), super::super::DEFAULT_BASE_URL, ...) next to check(dir.path(), \"two\", ...) and check(dir.path(), \"three\", ...). In check() (notice.rs:91), base is only used in `if cache.base != base`. Default selection happens in startup() via base_url_from_env (notice.rs:119), which this unit test never calls.",
+            "proposed_check": "Static: replace super::super::DEFAULT_BASE_URL with \"one\" in notice.rs tests and run `CARGO_BUILD_JOBS=4 cargo test --locked --lib upgrade::notice`. Assertions are unaffected, which shows the constant carries no coverage.",
+            "remedy": "Keep a short opaque literal such as \"one\" for the A\u2192B\u2192A source-flip sequence. Leave default-source proof to tests/update_check.rs. If the use of DEFAULT_BASE_URL is meant as a marker, state that in the test comment, or drop it so the function no longer needs a crate-visible DEFAULT_BASE_URL."
+          },
+          {
+            "severity": "minor",
+            "path": "tests/update_check.rs",
+            "line": 92,
+            "problem": "The startup-notice default-source and non-Unicode-override scenarios were appended inside the existing test `every_invocation_uses_an_hourly_cache_without_changing_stdout_or_exit`. They also reuse `first.stdout` from the start of that test. A failure in default selection is reported under the hourly-cache test name. Someone changing the cache test's opening steps can break the default-source assertions without noticing. The function now holds about 120 lines of unrelated stages, with mid-function `use` statements.",
+            "evidence": "update_check.rs:92-154 adds a `// The startup notice selects the same default` block. It includes `assert_eq!(out.stdout, first.stdout)` at lines 120 and 149, where `first` comes from line 48 in the cache scenario, plus `use std::os::unix::fs::PermissionsExt;` at line 102 and `use std::{ffi::OsString, ...}` at line 133.",
+            "proposed_check": "Static: confirm lines 92-154 depend on earlier state only through `first.stdout` and `tree`. Move them into a separate #[test] with its own Temp and run `CARGO_BUILD_JOBS=4 cargo test --locked --test update_check`.",
+            "remedy": "Move lines 92-154 into a separate `#[test] fn startup_notice_uses_shared_default_source()` with its own Temp. Compare stdout against a locally computed `bn --version` run, or just check that it starts with \"bn \", instead of reusing `first`."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R35",
+          "status": "fixed"
+        },
+        {
+          "finding": 2,
+          "group": "R36",
+          "status": "fixed"
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-upgrade/sol/review.json",
+      "phase": "maintainability",
+      "report": {
+        "request_id": "6d488c87c31e4b9437f1e4097d633189e9e13b755bec35cc5c18d60abf805965",
+        "findings": [
+          {
+            "severity": "minor",
+            "path": "tests/native/upgrade.rs",
+            "line": 320,
+            "problem": "Running the offline default-source regression requires a real curl and a published file-mirror fixture before the test installs its curl shim. A maintainer checking source selection on a machine without curl gets a skipped case. With curl but neither supported hash utility, fixture setup fails before any source-selection assertion runs.",
+            "evidence": "The test calls Releases::new at line 320. That constructor probes real curl at lines 42\u201347 and calls publish at line 59, which hashes an asset using sha256sum or shasum at lines 22\u201324 and 84. The test then replaces PATH with the shim and never reads the published release tree.",
+            "proposed_check": "Trace the default-source test from Releases::new to its first shim invocation. Verify that every assertion needs only a private executable copy, its original bytes, the install directory, and the shim log.",
+            "remedy": "Separate private executable setup from file-mirror publication in the existing native test fixture. Use only the executable setup for the shim test and retain the byte-preservation and staging-file assertions."
+          }
+        ],
+        "coverage_gaps": []
+      },
+      "dispositions": [
+        {
+          "finding": 1,
+          "group": "R34",
+          "status": "fixed"
+        }
+      ]
+    }
+  ],
+  "group_sources": {
+    "R01": [
+      "correctness-behavior/opus#1",
+      "correctness-behavior/sol#1",
+      "correctness-data/opus#1",
+      "correctness-data/opus#2"
+    ],
+    "R02": [
+      "correctness-behavior/opus#2",
+      "correctness-behavior/sol#4",
+      "correctness-data/opus#3"
+    ],
+    "R03": [
+      "correctness-behavior/opus#3"
+    ],
+    "R04": [
+      "correctness-behavior/sol#2"
+    ],
+    "R05": [
+      "correctness-behavior/sol#3"
+    ],
+    "R06": [
+      "correctness-data/opus#4"
+    ],
+    "R07": [
+      "correctness-behavior-final/sol#1",
+      "correctness-docs-final/sol#1",
+      "correctness-fixture-final/sol#1"
+    ],
+    "R08": [
+      "correctness-behavior-final/sol#2",
+      "correctness-docs-final/opus#1",
+      "correctness-docs-final/sol#2",
+      "correctness-fixture-final/opus#1"
+    ],
+    "R09": [
+      "correctness-docs-final/sol#3"
+    ],
+    "R10": [
+      "correctness-behavior-final/sol#3",
+      "correctness-docs-final/sol#4"
+    ],
+    "R11": [
+      "correctness-behavior-final/sol#4"
+    ],
+    "R12": [
+      "correctness-behavior-final/opus#1"
+    ],
+    "R13": [
+      "correctness-fixture-final/sol#2"
+    ],
+    "R14": [
+      "correctness-r3-docs/sol#1"
+    ],
+    "R15": [
+      "correctness-r3-docs/sol#2"
+    ],
+    "R16": [
+      "correctness-r3-docs/grok#1",
+      "correctness-r3-docs/opus#1",
+      "correctness-r3-docs/sol#3"
+    ],
+    "R17": [
+      "correctness-r3-docs/grok#2",
+      "correctness-r3-docs/sol#4"
+    ],
+    "R18": [
+      "correctness-r3-behavior/sol#1"
+    ],
+    "R19": [
+      "correctness-r3-behavior/sol#2"
+    ],
+    "R20": [
+      "correctness-r4-behavior/opus#1",
+      "correctness-r4-behavior/sol#1",
+      "correctness-r4-fixture/sol#1"
+    ],
+    "R21": [
+      "correctness-r4-behavior/sol#2"
+    ],
+    "R22": [
+      "correctness-r4-docs/sol#1"
+    ],
+    "R23": [
+      "correctness-r4-docs/sol#2"
+    ],
+    "R24": [
+      "correctness-r4-docs/sol#3"
+    ],
+    "R25": [
+      "correctness-r4-docs/opus#1"
+    ],
+    "R26": [
+      "correctness-r4-docs/opus#2"
+    ],
+    "R27": [
+      "correctness-r4-docs/opus#3"
+    ],
+    "R28": [
+      "correctness-r4-docs/opus#4"
+    ],
+    "R29": [
+      "correctness-guard/opus#1",
+      "correctness-guard/sol#1"
+    ],
+    "R30": [
+      "correctness-upgrade/opus#1"
+    ],
+    "R31": [
+      "maintainability-final-guard/sol#1",
+      "maintainability-guard/opus#1",
+      "maintainability-guard/sol#1"
+    ],
+    "R32": [
+      "maintainability-final-release/sol#1",
+      "maintainability-release/sol#1"
+    ],
+    "R33": [
+      "maintainability-release/opus#1"
+    ],
+    "R34": [
+      "maintainability-upgrade/sol#1"
+    ],
+    "R35": [
+      "maintainability-upgrade/opus#1"
+    ],
+    "R36": [
+      "maintainability-upgrade/opus#2"
+    ],
+    "R37": [
+      "maintainability-docs/grok#3",
+      "maintainability-docs/sol#1"
+    ],
+    "R38": [
+      "maintainability-docs/sol#2"
+    ],
+    "R39": [
+      "maintainability-docs/opus#4",
+      "maintainability-docs/sol#3",
+      "maintainability-fixture/opus#1"
+    ],
+    "R40": [
+      "maintainability-docs/opus#1"
+    ],
+    "R41": [
+      "maintainability-docs/opus#2"
+    ],
+    "R42": [
+      "maintainability-docs/opus#3",
+      "maintainability-final-docs/opus#2"
+    ],
+    "R43": [
+      "maintainability-upgrade/grok#1"
+    ],
+    "R44": [
+      "maintainability-docs/grok#1",
+      "maintainability-docs/grok#2"
+    ],
+    "R45": [
+      "maintainability-final-upgrade/opus#1",
+      "maintainability-final-upgrade/sol#1"
+    ],
+    "R46": [
+      "maintainability-final-docs/sol#1"
+    ],
+    "R47": [
+      "maintainability-final-docs/opus#1"
+    ],
+    "R48": [
+      "maintainability-final-docs/grok#1"
+    ],
+    "R49": [
+      "maintainability-final-docs/grok#2"
+    ]
+  }
+}

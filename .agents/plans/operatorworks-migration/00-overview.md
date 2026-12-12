@@ -1,8 +1,10 @@
 # Operatorworks migration
 
-Status: Ready for implementation. Implementation has not occurred. The fixture exception is an evidence-backed plan decision Matt can override; publication still requires his explicit release authorization.
+Status: Authorized source implementation complete for v0.5.1. The historical fixture exception is confirmed and the original digest is enforced. Local test results and the review record are linked below. Native Linux x86_64 proof, merged-commit CI, publication and live post-release verification remain pending. No release, tag or PR was created.
 
-Repoint bn's release origin and every active repository link to operatorworks/beans, then publish an explicitly authorized new patch release and freshly reinstall the two managed Linux binaries. Recommend v0.5.1. Existing binaries are replaced by fresh installs; no backward-compatibility work is planned.
+Evidence: [implementation results](implementation-results.md), [review record](review-record.md), [gauntlet summary](gauntlet-summary.md).
+
+Repoint bn's release origin and every active repository link to operatorworks/beans, then publish an explicitly authorized new patch release and freshly reinstall the two managed Linux binaries. Matt confirmed v0.5.1; root Cargo metadata and lock now agree at 0.5.1. Existing binaries are replaced by fresh installs; no backward-compatibility work is planned.
 
 ## Application context
 
@@ -30,7 +32,7 @@ Selected approach: direct repoint, an inline CI guard and one coherent implement
 
 ## Scope and gates
 
-This session changes only this plan directory, commits and pushes the requested branch. No implementation, PR, release, workflow dispatch, hub write, other-repository edit or installed-binary replacement. Preserve the immutable historical export at `tests/fixtures/native-baseline/cmd/bn/testdata/beans_export_2026-09-10.jsonl` and exempt only that exact fixture path, alongside historical plans, from the recurrence guard with a documented comment. Its nine references are historical issue prose; its recorded digest still matches. Keep the guard strict everywhere else, including all other JSONL files. Matt can override this decision before implementation; no answer or panel refresh is needed for readiness under this follow-up request. See [fixture evidence and decision](research/fixture-guard-gap.md) and [risks and decisions](06-risks-and-open-questions.md). Tag push requires Matt's approval of the version and merged main SHA.
+The authorized implementation changes source, fixtures, docs, CI/release workflow checks and root Cargo version/metadata on the requested branch. No PR, release, tag, workflow dispatch, production hub access, other-repository edit or managed-binary replacement is in scope. Preserve the immutable historical export at `tests/fixtures/native-baseline/cmd/bn/testdata/beans_export_2026-09-10.jsonl` and exempt only that exact fixture path, alongside historical plans, from the recurrence guard with a documented comment. Its nine references are historical issue prose; its recorded digest still matches. Keep the guard strict everywhere else, including all other JSONL files. Matt can override this decision before implementation; no answer or panel refresh is needed for readiness under this follow-up request. See [fixture evidence and decision](research/fixture-guard-gap.md) and [risks and decisions](06-risks-and-open-questions.md). Tag push requires Matt's approval of the version and merged main SHA.
 
 Local success is measurable: guard and existing suites pass; six new-release assets have new-origin URLs; release smoke/promotion pass; [Live Spark integration testing](04-post-release-verification.md#live-spark-integration-testing) covers every documented install path, real HTTPS replacement and isolated/real hub reads; both managed installs report the right version/target and exercise actual replacement. A forward default HTTPS upgrade requires two published new-origin releases; ask Matt whether to authorize a tiny v0.5.2 for that purpose, otherwise defer to the next authorized release; file-tree forward-upgrade coverage and real same-version HTTPS replacement are required now.
 
@@ -50,7 +52,8 @@ No requests were filed. Canonical future locations are each target's tracker/PRs
 
 ## Acceptance summary
 
-- [ ] Package 1 preserves the exact historical export and provenance digest; the commented exact-path exception leaves every other tracked product file guarded.
-- [ ] Packages 2–3 pass install/upgrade regressions and release gates; direct repoint, no redirects/bridge/compatibility code, no flags, v0.5.1 recommended and fresh reinstalls remain the design.
+- [x] Package 1 preserves the exact historical export and provenance digest; the commented exact-path exception leaves every other tracked product file guarded.
+- [x] Authorized local packages 2–3 changes and install/upgrade regressions are complete: direct repoint, no bridge/compatibility code or flags, confirmed v0.5.1. Full local CI passed.
+- [ ] Merged-commit native x86_64 proof, release dry run, publication/smoke/promotion and fresh managed reinstalls remain pending.
 - [ ] Complete [Live Spark integration testing](04-post-release-verification.md#live-spark-integration-testing): all five fresh install paths, digest checks, real HTTPS check/replacement, disposable hub reads and local write/sync round trip, then a read-only real-hub list. Heavy source builds run only on Spark with at most four jobs; x86_64 checks are secondary.
 - [ ] Record forward HTTPS upgrade as passed only with a genuine newer published release; otherwise record deferred and Matt's decision on a second tiny authorized release. See the full [acceptance checklist](07-execution-handoff.md#acceptance-checklist-requirements-not-a-claim-of-completion).

@@ -1,0 +1,1139 @@
+{
+  "base_branch": "origin/main",
+  "merge_base": "b9d3c8c6a688c65332ba90b8445d40d9bde1b41b",
+  "starting_commit": "38cce874e7a2a5df062fd2c2e058885c688390e1",
+  "correctness_checkpoint": "1a3dd5401b08aeecb827742365155a153e1a83f0",
+  "planner": {
+    "correctness": [
+      "opus",
+      "sol",
+      "grok"
+    ],
+    "maintainability": [
+      "opus",
+      "sol",
+      "grok"
+    ],
+    "rationale": "The packet states that the user requires opus, sol and grok for both passes, so each pass gets all three seats. That is also the hard cap. Risk supports a full panel independent of that requirement. The change moves the default release origin across Rust (src/upgrade/mod.rs DEFAULT_BASE_URL), the POSIX installer (distribution/install.sh default_base) and two workflows (ci.yml retired-origin guard, release.yml origin/manifest assertions and smoke jq predicates). It also bumps Cargo metadata and the lock to v0.5.1 and rewrites a byte-level config-codec fixture. The release, smoke and promote jobs cannot be exercised by dry run. Linux x86_64 and Verus proof cannot run on this aarch64 host. The release-build/serve-check gate output in the packet is empty and therefore unproven. Together these make cross-boundary, partly untestable release behavior. Correctness should focus on: exact URL and manifest equality across Rust, installer and release.yml; the GITHUB_REPOSITORY assertion; the CI guard's git grep exit-status handling and its exact-path exemption scope; jq path canonicalization (pwd -P versus the reported path, including the macOS /private symlink case and the EXEC wrapper context); preservation of atomic replacement, mode and temp-file cleanup in the new upgrade tests; unset and empty BN_RELEASE_BASE_URL behavior; and doc accuracy for pinned, mirror and Cargo Git installs. Maintainability should focus on: duplicated base-URL literals that must stay in lockstep (Rust, shell, release.yml Python, CI guard, tests, docs); inline Python embedded in workflow YAML; the notice.rs test churn from passing the default URL repeatedly; and the fixture-provenance caveat in docs/verification.md. To bound packet size and CLI latency, use two coherent review units. Unit 1 covers behavior: .github/workflows/ci.yml, .github/workflows/release.yml, distribution/install.sh, distribution/tests/run_tests.py, src/upgrade/mod.rs, src/upgrade/notice.rs, tests/native/upgrade.rs, Cargo.toml and Cargo.lock. Unit 2 covers data and docs: tests/domain/config_codec.rs, tests/fixtures/expected/config-codec.json, README.md, docs/cli.md, docs/release.md and docs/verification.md, plus the numbered plan 00-07 for intent. All three seats review the same packet per unit. Each unit packet should include a short cross-unit summary covering the origin constant, the v0.5.1 tag/version, and the guard exemption against the fixture rewrite, so lockstep consistency between code, docs and fixtures stays visible. Historical research files are planning provenance and are excluded from review. Retries or native-subagent replacements reuse these seats.",
+    "escalation_triggers": [
+      "Any seat finds a mismatch between the default base URL in src/upgrade/mod.rs, distribution/install.sh, release.yml assertions, tests or docs",
+      "The ci.yml repository-location-check misreports git grep exit status, exempts more than the single historical export path, or misses the retired origin in any guarded file",
+      "The release.yml jq path predicate can fail on a canonicalized install path (for example macOS /private symlinks or EXEC-wrapped runners), or can pass vacuously",
+      "The manifest assertion does not cover all four targets, does not tie the tag to BN_VERSION, or does not tie GITHUB_REPOSITORY to the hardcoded base",
+      "Evidence that atomic replacement, 0755 mode, temp cleanup or failure preservation regressed in upgrade or install paths",
+      "The release-build/serve-check gate output stays empty or unverified, or make verify failures other than the documented aarch64 Verus RuntimeError",
+      "The config-codec fixture byte substitution is inconsistent with its decoded expectations, or the provenance fields are misrepresented",
+      "Docs instruct a path that cannot work, such as pinning to pre-v0.5.1 manifests, a wrong mirror base layout, or an incorrect cargo install --git invocation",
+      "Seats disagree on a correctness finding of medium severity or higher; resolve within the same three seats via a focused follow-up unit, not added reviewers",
+      "Any change touches hub writes, tags/releases, installed binary replacement on the host, other repos, or compatibility bridges contrary to stated scope"
+    ],
+    "request_id": "4ca6eb300d6fa54e19ba71c5a6a0ba96e5ebc7dc6ae71b1ce307ff9126e5cd06"
+  },
+  "planner_packet_sha256": "4ca6eb300d6fa54e19ba71c5a6a0ba96e5ebc7dc6ae71b1ce307ff9126e5cd06",
+  "models": {
+    "opus": "requested opus; returned claude-opus-5-5 metadata",
+    "sol": "requested gpt-6.2-sol via authenticated ChatGPT Codex CLI; serving model metadata not exposed",
+    "grok": "requested grok-4.7 after CLI catalog inspection; returned grok-4.7 modelUsage metadata via cursor.com subscription host"
+  },
+  "correctness": {
+    "guard": [
+      {
+        "manifest": "correctness-guard/manifest.json",
+        "report": "correctness-guard/opus/review.json",
+        "packet_sha256": "570f7007efde1d0cef755c65899f980e3247397b2c51231954c9be400c9a570b",
+        "seat": "opus",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "opus",
+        "returned_model_names": [
+          "claude-opus-5-5"
+        ],
+        "findings": 1
+      },
+      {
+        "manifest": "correctness-guard/manifest.json",
+        "report": "correctness-guard/sol/review.json",
+        "packet_sha256": "570f7007efde1d0cef755c65899f980e3247397b2c51231954c9be400c9a570b",
+        "seat": "sol",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "gpt-6.2-sol",
+        "returned_model_names": null,
+        "findings": 1
+      },
+      {
+        "manifest": "correctness-guard/manifest.json",
+        "report": "correctness-guard/grok/review.json",
+        "packet_sha256": "570f7007efde1d0cef755c65899f980e3247397b2c51231954c9be400c9a570b",
+        "seat": "grok",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "grok-4.7",
+        "returned_model_names": [
+          "grok-4.7"
+        ],
+        "findings": 0
+      }
+    ],
+    "release": [
+      {
+        "manifest": "correctness-release/manifest.json",
+        "report": "correctness-release/opus/review.json",
+        "packet_sha256": "c4aeac112917134e70ba3adc929c7b750514b5fbd70c54288864349d54823416",
+        "seat": "opus",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "opus",
+        "returned_model_names": [
+          "claude-opus-5-5"
+        ],
+        "findings": 0
+      },
+      {
+        "manifest": "correctness-release/manifest.json",
+        "report": "correctness-release/sol/review.json",
+        "packet_sha256": "c4aeac112917134e70ba3adc929c7b750514b5fbd70c54288864349d54823416",
+        "seat": "sol",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "gpt-6.2-sol",
+        "returned_model_names": null,
+        "findings": 0
+      },
+      {
+        "manifest": "correctness-release/manifest.json",
+        "report": "correctness-release/grok/review.json",
+        "packet_sha256": "c4aeac112917134e70ba3adc929c7b750514b5fbd70c54288864349d54823416",
+        "seat": "grok",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "grok-4.7",
+        "returned_model_names": [
+          "grok-4.7"
+        ],
+        "findings": 0
+      }
+    ],
+    "upgrade": [
+      {
+        "manifest": "correctness-upgrade/manifest.json",
+        "report": "correctness-upgrade/opus/review.json",
+        "packet_sha256": "248ae20b475620ee66c188d00eaabd2c0bfed747e15622f299a802724f570218",
+        "seat": "opus",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "opus",
+        "returned_model_names": [
+          "claude-opus-5-5"
+        ],
+        "findings": 1
+      },
+      {
+        "manifest": "correctness-upgrade/manifest.json",
+        "report": "correctness-upgrade/sol/review.json",
+        "packet_sha256": "248ae20b475620ee66c188d00eaabd2c0bfed747e15622f299a802724f570218",
+        "seat": "sol",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "gpt-6.2-sol",
+        "returned_model_names": null,
+        "findings": 0
+      },
+      {
+        "manifest": "correctness-upgrade/manifest.json",
+        "report": "correctness-upgrade/grok/review.json",
+        "packet_sha256": "248ae20b475620ee66c188d00eaabd2c0bfed747e15622f299a802724f570218",
+        "seat": "grok",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "grok-4.7",
+        "returned_model_names": [
+          "grok-4.7"
+        ],
+        "findings": 0
+      }
+    ],
+    "docs": [
+      {
+        "manifest": "correctness-r4-docs/manifest.json",
+        "report": "correctness-r4-docs/opus/review.json",
+        "packet_sha256": "afa0771205f2252c895bcb8d5a5ce2bea452fd7bb37e05616a4e7ac39b78df72",
+        "seat": "opus",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "opus",
+        "returned_model_names": [
+          "claude-opus-5-5"
+        ],
+        "findings": 4
+      },
+      {
+        "manifest": "correctness-r4-docs/manifest.json",
+        "report": "correctness-r4-docs/sol/review.json",
+        "packet_sha256": "afa0771205f2252c895bcb8d5a5ce2bea452fd7bb37e05616a4e7ac39b78df72",
+        "seat": "sol",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "gpt-6.2-sol",
+        "returned_model_names": null,
+        "findings": 3
+      },
+      {
+        "manifest": "correctness-r4-docs-grok-retry/manifest.json",
+        "report": "correctness-r4-docs-grok-retry/grok/review.json",
+        "packet_sha256": "afa0771205f2252c895bcb8d5a5ce2bea452fd7bb37e05616a4e7ac39b78df72",
+        "seat": "grok",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "grok-4.7",
+        "returned_model_names": [
+          "grok-4.7"
+        ],
+        "findings": 0
+      }
+    ],
+    "fixture": [
+      {
+        "manifest": "correctness-r4-fixture/manifest.json",
+        "report": "correctness-r4-fixture/opus/review.json",
+        "packet_sha256": "b8c8cca16c01e46eb5ae3172358f6ba8f31c155343cbfb6f6645190823381db4",
+        "seat": "opus",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "opus",
+        "returned_model_names": [
+          "claude-opus-5-5"
+        ],
+        "findings": 0
+      },
+      {
+        "manifest": "correctness-r4-fixture/manifest.json",
+        "report": "correctness-r4-fixture/sol/review.json",
+        "packet_sha256": "b8c8cca16c01e46eb5ae3172358f6ba8f31c155343cbfb6f6645190823381db4",
+        "seat": "sol",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "gpt-6.2-sol",
+        "returned_model_names": null,
+        "findings": 1
+      },
+      {
+        "manifest": "correctness-r4-fixture-grok-retry/manifest.json",
+        "report": "correctness-r4-fixture-grok-retry/grok/review.json",
+        "packet_sha256": "b8c8cca16c01e46eb5ae3172358f6ba8f31c155343cbfb6f6645190823381db4",
+        "seat": "grok",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "grok-4.7",
+        "returned_model_names": [
+          "grok-4.7"
+        ],
+        "findings": 0
+      }
+    ]
+  },
+  "maintainability": {
+    "guard": [
+      {
+        "manifest": "maintainability-final-guard/manifest.json",
+        "report": "maintainability-final-guard/opus/review.json",
+        "packet_sha256": "312aefd8859534f8607efc17de92b332bba4a77addba7a102c802dc2214591aa",
+        "seat": "opus",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "opus",
+        "returned_model_names": [
+          "claude-opus-5-5"
+        ],
+        "findings": 0
+      },
+      {
+        "manifest": "maintainability-final-guard/manifest.json",
+        "report": "maintainability-final-guard/sol/review.json",
+        "packet_sha256": "312aefd8859534f8607efc17de92b332bba4a77addba7a102c802dc2214591aa",
+        "seat": "sol",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "gpt-6.2-sol",
+        "returned_model_names": null,
+        "findings": 1
+      },
+      {
+        "manifest": "maintainability-final-guard/manifest.json",
+        "report": "maintainability-final-guard/grok/review.json",
+        "packet_sha256": "312aefd8859534f8607efc17de92b332bba4a77addba7a102c802dc2214591aa",
+        "seat": "grok",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "grok-4.7",
+        "returned_model_names": [
+          "grok-4.7"
+        ],
+        "findings": 0
+      }
+    ],
+    "release": [
+      {
+        "manifest": "maintainability-final-release/manifest.json",
+        "report": "maintainability-final-release/opus/review.json",
+        "packet_sha256": "cc36ec7a5b95227aef26d8e1bb4f7b26e788564b54de84c4c3e028df23732974",
+        "seat": "opus",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "opus",
+        "returned_model_names": [
+          "claude-opus-5-5"
+        ],
+        "findings": 0
+      },
+      {
+        "manifest": "maintainability-final-release/manifest.json",
+        "report": "maintainability-final-release/sol/review.json",
+        "packet_sha256": "cc36ec7a5b95227aef26d8e1bb4f7b26e788564b54de84c4c3e028df23732974",
+        "seat": "sol",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "gpt-6.2-sol",
+        "returned_model_names": null,
+        "findings": 1
+      },
+      {
+        "manifest": "maintainability-final-release/manifest.json",
+        "report": "maintainability-final-release/grok/review.json",
+        "packet_sha256": "cc36ec7a5b95227aef26d8e1bb4f7b26e788564b54de84c4c3e028df23732974",
+        "seat": "grok",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "grok-4.7",
+        "returned_model_names": [
+          "grok-4.7"
+        ],
+        "findings": 0
+      }
+    ],
+    "upgrade": [
+      {
+        "manifest": "maintainability-final-upgrade/manifest.json",
+        "report": "maintainability-final-upgrade/opus/review.json",
+        "packet_sha256": "d2fa44fcdbabf923f018d94dd7c53a11086125146266e0e8ec67981c105db85c",
+        "seat": "opus",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "opus",
+        "returned_model_names": [
+          "claude-opus-5-5"
+        ],
+        "findings": 1
+      },
+      {
+        "manifest": "maintainability-final-upgrade/manifest.json",
+        "report": "maintainability-final-upgrade/sol/review.json",
+        "packet_sha256": "d2fa44fcdbabf923f018d94dd7c53a11086125146266e0e8ec67981c105db85c",
+        "seat": "sol",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "gpt-6.2-sol",
+        "returned_model_names": null,
+        "findings": 1
+      },
+      {
+        "manifest": "maintainability-final-upgrade/manifest.json",
+        "report": "maintainability-final-upgrade/grok/review.json",
+        "packet_sha256": "d2fa44fcdbabf923f018d94dd7c53a11086125146266e0e8ec67981c105db85c",
+        "seat": "grok",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "grok-4.7",
+        "returned_model_names": [
+          "grok-4.7"
+        ],
+        "findings": 0
+      }
+    ],
+    "docs": [
+      {
+        "manifest": "maintainability-final-docs/manifest.json",
+        "report": "maintainability-final-docs/opus/review.json",
+        "packet_sha256": "bb1c7b3bc417b7ac15e1af2d2b60149e16e0c76458f5cea78004b118295e145d",
+        "seat": "opus",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "opus",
+        "returned_model_names": [
+          "claude-opus-5-5"
+        ],
+        "findings": 2
+      },
+      {
+        "manifest": "maintainability-final-docs/manifest.json",
+        "report": "maintainability-final-docs/sol/review.json",
+        "packet_sha256": "bb1c7b3bc417b7ac15e1af2d2b60149e16e0c76458f5cea78004b118295e145d",
+        "seat": "sol",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "gpt-6.2-sol",
+        "returned_model_names": null,
+        "findings": 1
+      },
+      {
+        "manifest": "maintainability-final-docs/manifest.json",
+        "report": "maintainability-final-docs/grok/review.json",
+        "packet_sha256": "bb1c7b3bc417b7ac15e1af2d2b60149e16e0c76458f5cea78004b118295e145d",
+        "seat": "grok",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "grok-4.7",
+        "returned_model_names": [
+          "grok-4.7"
+        ],
+        "findings": 2
+      }
+    ],
+    "fixture": [
+      {
+        "manifest": "maintainability-fixture/manifest.json",
+        "report": "maintainability-fixture/opus/review.json",
+        "packet_sha256": "a066f0020b50fc5cfb13dcbe2aaa46822ff00af6c80bbbd565a59b60c38cf8bc",
+        "seat": "opus",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "opus",
+        "returned_model_names": [
+          "claude-opus-5-5"
+        ],
+        "findings": 1
+      },
+      {
+        "manifest": "maintainability-fixture/manifest.json",
+        "report": "maintainability-fixture/sol/review.json",
+        "packet_sha256": "a066f0020b50fc5cfb13dcbe2aaa46822ff00af6c80bbbd565a59b60c38cf8bc",
+        "seat": "sol",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "gpt-6.2-sol",
+        "returned_model_names": null,
+        "findings": 0
+      },
+      {
+        "manifest": "maintainability-fixture/manifest.json",
+        "report": "maintainability-fixture/grok/review.json",
+        "packet_sha256": "a066f0020b50fc5cfb13dcbe2aaa46822ff00af6c80bbbd565a59b60c38cf8bc",
+        "seat": "grok",
+        "status": "complete",
+        "auth": "subscription",
+        "requested_model": "grok-4.7",
+        "returned_model_names": [
+          "grok-4.7"
+        ],
+        "findings": 0
+      }
+    ]
+  },
+  "fixture_reuse": {
+    "reason": "Selected fixture files are unchanged since the complete first maintainability panel. Changes to the provenance note and guard context were covered by the repeated docs and guard panels.",
+    "selected_file_sha256": {
+      "tests/domain/config_codec.rs": "a5ec2391d7005a8a86f33e5584f7644c9464ff32c0c2d544f7395d36325f1413",
+      "tests/fixtures/expected/config-codec.json": "5949df39c9fb956975c03cb009e4ae8c53c0a376c074e29baa3842e0c7855b14"
+    }
+  },
+  "native_substitutions": [],
+  "attempts": [
+    {
+      "artifact": "correctness-behavior/manifest.json",
+      "action": "run",
+      "packet_sha256": "3f097bc029f13f8a91b81d5bd32155d152702eed7e1388100cb06ba1f20b1774",
+      "runner_complete": false,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7-high",
+          "error": "CLI exited 1; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-behavior-final/manifest.json",
+      "action": "run",
+      "packet_sha256": "a2787e6320ca1b80e298f07e8a53765cabb383a14ef387cc48c69c217f53e0c0",
+      "runner_complete": false,
+      "cancelled": true,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7-high",
+          "error": "CLI exited -9; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-behavior-grok-retry-2/manifest.json",
+      "action": "run",
+      "packet_sha256": "3f097bc029f13f8a91b81d5bd32155d152702eed7e1388100cb06ba1f20b1774",
+      "runner_complete": false,
+      "cancelled": true,
+      "seats": [
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7-high",
+          "error": "CLI exited -9; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-data/manifest.json",
+      "action": "run",
+      "packet_sha256": "c4c5fc008d3694b623610f4eb95abcbaca89c389859230b8797cec2fb40559a7",
+      "runner_complete": false,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "failed",
+          "requested_model": "gpt-6.2-sol",
+          "error": "CLI exited 1; inspect raw output"
+        },
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7-high",
+          "error": "CLI exited 1; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-docs-final/manifest.json",
+      "action": "run",
+      "packet_sha256": "cecf6638c87c20b1828e9f4379fc1e5744a584e7b092cbc1ef73a833b275d675",
+      "runner_complete": false,
+      "cancelled": true,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7-high",
+          "error": "CLI exited -9; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-fixture-final/manifest.json",
+      "action": "run",
+      "packet_sha256": "d271f052e33f3218357314773c706f14a3b26fbf3ae39a6a20ba092610ec3259",
+      "runner_complete": false,
+      "cancelled": true,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7-high",
+          "error": "CLI exited -9; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-guard/manifest.json",
+      "action": "run",
+      "packet_sha256": "570f7007efde1d0cef755c65899f980e3247397b2c51231954c9be400c9a570b",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r3-behavior/manifest.json",
+      "action": "run",
+      "packet_sha256": "c4319857f6cc5a69e4660de3db439c8e2b95da940b2d92a82d6245db5a77fe96",
+      "runner_complete": false,
+      "cancelled": true,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7",
+          "error": "CLI exited -9; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r3-docs/manifest.json",
+      "action": "run",
+      "packet_sha256": "0820944eeca0de8b1485f3c2c59a990cbd43b621de0d5f9ed2adeb3736285515",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r3-fixture/manifest.json",
+      "action": "run",
+      "packet_sha256": "a691d42d40f38e71da5992760f065ae2eddb35fbb4f31bfa5383863f9abbb14f",
+      "runner_complete": false,
+      "cancelled": true,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7",
+          "error": "CLI exited -9; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-behavior/manifest.json",
+      "action": "run",
+      "packet_sha256": "1b35ef26db5a2c73d93daf3c03ea3d76dd84c78eb924258a2b6a3cbc3b122f13",
+      "runner_complete": false,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7",
+          "error": "CLI exited 2; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-behavior-grok-retry/manifest.json",
+      "action": "run",
+      "packet_sha256": "1b35ef26db5a2c73d93daf3c03ea3d76dd84c78eb924258a2b6a3cbc3b122f13",
+      "runner_complete": false,
+      "cancelled": true,
+      "seats": [
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7",
+          "error": "CLI exited -9; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-docs/manifest.json",
+      "action": "run",
+      "packet_sha256": "afa0771205f2252c895bcb8d5a5ce2bea452fd7bb37e05616a4e7ac39b78df72",
+      "runner_complete": false,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7",
+          "error": "CLI exited 2; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-docs-grok-retry/manifest.json",
+      "action": "run",
+      "packet_sha256": "afa0771205f2252c895bcb8d5a5ce2bea452fd7bb37e05616a4e7ac39b78df72",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-fixture/manifest.json",
+      "action": "run",
+      "packet_sha256": "b8c8cca16c01e46eb5ae3172358f6ba8f31c155343cbfb6f6645190823381db4",
+      "runner_complete": false,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "failed",
+          "requested_model": "grok-4.7",
+          "error": "CLI exited 2; inspect raw output"
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-r4-fixture-grok-retry/manifest.json",
+      "action": "run",
+      "packet_sha256": "b8c8cca16c01e46eb5ae3172358f6ba8f31c155343cbfb6f6645190823381db4",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-release/manifest.json",
+      "action": "run",
+      "packet_sha256": "c4aeac112917134e70ba3adc929c7b750514b5fbd70c54288864349d54823416",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "correctness-upgrade/manifest.json",
+      "action": "run",
+      "packet_sha256": "248ae20b475620ee66c188d00eaabd2c0bfed747e15622f299a802724f570218",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-docs/manifest.json",
+      "action": "run",
+      "packet_sha256": "ea759edcc2f9f2534412ab45bd7b03a0f686878d55ab60335fefb03b8183330d",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-docs/manifest.json",
+      "action": "run",
+      "packet_sha256": "bb1c7b3bc417b7ac15e1af2d2b60149e16e0c76458f5cea78004b118295e145d",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-guard/manifest.json",
+      "action": "run",
+      "packet_sha256": "312aefd8859534f8607efc17de92b332bba4a77addba7a102c802dc2214591aa",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-release/manifest.json",
+      "action": "run",
+      "packet_sha256": "cc36ec7a5b95227aef26d8e1bb4f7b26e788564b54de84c4c3e028df23732974",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-final-upgrade/manifest.json",
+      "action": "run",
+      "packet_sha256": "d2fa44fcdbabf923f018d94dd7c53a11086125146266e0e8ec67981c105db85c",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-fixture/manifest.json",
+      "action": "run",
+      "packet_sha256": "a066f0020b50fc5cfb13dcbe2aaa46822ff00af6c80bbbd565a59b60c38cf8bc",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-guard/manifest.json",
+      "action": "run",
+      "packet_sha256": "76f1e626d7fbfd4be3f3d433b282a8afc8ecb88f232bab24e5a5eed9e03d4055",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-release/manifest.json",
+      "action": "run",
+      "packet_sha256": "8a8c12ab56950535271671f311402eb727437e0fd9d852340ca42ef8aea394a3",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "maintainability-upgrade/manifest.json",
+      "action": "run",
+      "packet_sha256": "6d488c87c31e4b9437f1e4097d633189e9e13b755bec35cc5c18d60abf805965",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        },
+        {
+          "seat": "sol",
+          "status": "complete",
+          "requested_model": "gpt-6.2-sol",
+          "error": null
+        },
+        {
+          "seat": "grok",
+          "status": "complete",
+          "requested_model": "grok-4.7",
+          "error": null
+        }
+      ]
+    },
+    {
+      "artifact": "planning/manifest.json",
+      "action": "plan",
+      "packet_sha256": "4ca6eb300d6fa54e19ba71c5a6a0ba96e5ebc7dc6ae71b1ce307ff9126e5cd06",
+      "runner_complete": true,
+      "cancelled": false,
+      "seats": [
+        {
+          "seat": "opus",
+          "status": "complete",
+          "requested_model": "opus",
+          "error": null
+        }
+      ]
+    }
+  ],
+  "omissions": "Raw transports, packet source copies, provider session identifiers and machine-local paths remain outside the repository. Historical partial/superseded attempts are not represented as complete panels."
+}
