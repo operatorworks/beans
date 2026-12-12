@@ -20,8 +20,18 @@ pub(crate) use install::cargo_bins;
 use version::Decision;
 
 pub(crate) const BASE_URL_ENV: &str = "BN_RELEASE_BASE_URL";
+
 pub(crate) const DEFAULT_BASE_URL: &str = "https://github.com/operatorworks/beans/releases";
 pub(crate) const SMOKE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The CLI and startup notices use the same explicit release-source selection.
+pub(crate) fn base_url_from_env() -> Result<String, Error> {
+    match std::env::var(BASE_URL_ENV) {
+        Ok(value) if !value.is_empty() => Ok(value),
+        Ok(_) | Err(std::env::VarError::NotPresent) => Ok(DEFAULT_BASE_URL.to_owned()),
+        Err(error) => Err(Error::from(format!("{BASE_URL_ENV}: {error}"))),
+    }
+}
 
 fn status_line(decision: Decision, current: &str, latest: &str) -> String {
     match decision {

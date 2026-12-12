@@ -130,6 +130,28 @@ fn every_invocation_uses_an_hourly_cache_without_changing_stdout_or_exit() {
         );
         assert!(cache["latest"].is_null());
     }
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+    let home = tree.path().join("non-unicode");
+    let log = tree.path().join("non-unicode-requests");
+    let out = Command::new(env!("CARGO_BIN_EXE_bn"))
+        .arg("--version")
+        .env("BEANS_HOME", &home)
+        .env("PATH", &tools)
+        .env("REQUEST_LOG", &log)
+        .env(
+            "BN_RELEASE_BASE_URL",
+            OsString::from_vec(b"file:///invalid/\xff".to_vec()),
+        )
+        .env_remove("BN_NO_UPDATE_CHECK")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(out.stdout, first.stdout);
+    assert!(
+        !log.exists(),
+        "an invalid explicit source must not contact the default"
+    );
+    assert!(!home.join("cache/update-check.json").exists());
 }
 
 #[test]

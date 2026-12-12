@@ -1,18 +1,14 @@
 //! `bn upgrade` adapter: the environment and flags become one upgrade request.
 use crate::{
     domain::frontmatter::Error,
-    upgrade::{BASE_URL_ENV, DEFAULT_BASE_URL, Request, SMOKE_TIMEOUT, cargo_bins, run},
+    upgrade::{Request, SMOKE_TIMEOUT, base_url_from_env, cargo_bins, run},
 };
 
 pub(super) fn execute(matches: &clap::ArgMatches, json: bool) -> Result<(), Error> {
     let exe = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .map_err(|e| Error::from(format!("cannot locate the running bn executable: {e}")))?;
-    let base_url = match std::env::var(BASE_URL_ENV) {
-        Ok(value) if !value.is_empty() => value,
-        Ok(_) | Err(std::env::VarError::NotPresent) => DEFAULT_BASE_URL.to_owned(),
-        Err(e) => return Err(Error::from(format!("{BASE_URL_ENV}: {e}"))),
-    };
+    let base_url = base_url_from_env()?;
     let current = env!("BN_VERSION");
     let outcome = run(
         &Request {

@@ -27,23 +27,44 @@ jobs:
       - name: repository-location-check
         shell: bash
         run: |
+          set -euo pipefail
           retired_owner=mattsp1290
           repository=beans
-          exceptions=(':(exclude).agents/plans/**')
           historical_export=tests/fixtures/native-baseline/cmd/bn/testdata/beans_export_2026-09-10.jsonl
           # Immutable historical issue export; preserve authored bytes and provenance SHA-256.
           # This exact path alone is exempt; all other fixtures remain guarded.
-          if [ -f "$historical_export" ] && [ ! -L "$historical_export" ]; then
-            if ! printf '%s  %s\n' '8cbbe31c98e116007f4fe357023e5c1e14c4f439d873b8a789fee1be54bf2a39' "$historical_export" | sha256sum --check --status; then
-              echo "::error::$historical_export differs from its immutable provenance digest"
-              exit 1
-            fi
-            exceptions+=(":(exclude)$historical_export")
-          else
-            echo "::error::$historical_export is missing or not a regular file"
-            exit 1
-          fi
-          if git grep --cached -n -i -F "$retired_owner/$repository" -- . "${exceptions[@]}"; then
+          # Check the same tracked blobs as git grep; git grep skips symlinks.
+          python3 -S - "$retired_owner/$repository" "$historical_export" <<'PYTHON'
+          import hashlib, subprocess, sys
+          needle, historical = (arg.encode() for arg in sys.argv[1:])
+          def git(*args):
+              try:
+                  return subprocess.check_output(['git', *args])
+              except subprocess.CalledProcessError as error:
+                  print('::error::Tracked repository scan failed')
+                  sys.exit(error.returncode)
+          entries = []
+          for entry in git('ls-files', '--stage', '-z').split(b'\0'):
+              if entry:
+                  metadata, path = entry.split(b'\t', 1)
+                  mode, blob, stage = metadata.split()
+                  entries.append((path, mode, blob, stage))
+          frozen = [entry for entry in entries if entry[0] == historical]
+          if len(frozen) != 1 or frozen[0][1] not in (b'100644', b'100755') or frozen[0][3] != b'0':
+              print('::error::Historical export must be a tracked regular file at stage zero')
+              sys.exit(1)
+          expected = '8cbbe31c98e116007f4fe357023e5c1e14c4f439d873b8a789fee1be54bf2a39'
+          if hashlib.sha256(git('cat-file', 'blob', frozen[0][2])).hexdigest() != expected:
+              print('::error::Historical export differs from its immutable provenance digest')
+              sys.exit(1)
+          for path, mode, blob, stage in entries:
+              if mode == b'120000' and not path.startswith(b'.agents/plans/'):
+                  if needle.lower() in git('cat-file', 'blob', blob).lower():
+                      print(path.decode(errors='backslashreplace') + ':1: retired repository in symlink target')
+                      sys.exit(1)
+          PYTHON
+          if git grep --cached -n -i -F "$retired_owner/$repository" -- . \
+            ':(exclude).agents/plans/**' ":(exclude)$historical_export"; then
             echo '::error::Retired repository reference found'
             exit 1
           else
@@ -53,23 +74,6 @@ jobs:
               exit "$status"
             fi
           fi
-          # git grep skips symlinks; inspect their recorded target bytes too.
-          python3 -S - "$retired_owner/$repository" <<'PYTHON'
-          import subprocess, sys
-          needle = sys.argv[1].encode().lower()
-          entries = subprocess.check_output(['git', 'ls-files', '--stage', '-z'])
-          for entry in entries.split(b'\0'):
-              if not entry:
-                  continue
-              metadata, path = entry.split(b'\t', 1)
-              mode, blob, _ = metadata.split()
-              if mode != b'120000' or path.startswith(b'.agents/plans/'):
-                  continue
-              target = subprocess.check_output(['git', 'cat-file', 'blob', blob])
-              if needle in target.lower():
-                  print(path.decode(errors='backslashreplace') + ':1: retired repository in symlink target')
-                  sys.exit(1)
-          PYTHON
       - name: Download the built UI
         uses: actions/download-artifact@v8
         with:

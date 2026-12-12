@@ -344,4 +344,14 @@ fn upgrade_default_source_with_unset_and_empty_override() {
         assert!(requests.lines().any(|s| s == "https://github.com/operatorworks/beans/releases/latest/download/bn-manifest.json"), "{requests}");
         assert!(r.unchanged());
     }
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+    fs::remove_file(&log).unwrap();
+    let mut command = r.command("", &["upgrade", "--check", "--json"]);
+    command.env("PATH", &shim).env("REQUEST_LOG", &log).env(
+        "BN_RELEASE_BASE_URL",
+        OsString::from_vec(b"file:///invalid/\xff".to_vec()),
+    );
+    assert!(failed(&output(&mut command)).contains("BN_RELEASE_BASE_URL"));
+    assert!(!log.exists());
+    assert!(r.unchanged());
 }

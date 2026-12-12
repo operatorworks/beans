@@ -116,10 +116,9 @@ pub(crate) fn startup() {
     let Ok(paths) = paths::default_paths(std::ffi::OsStr::new("")) else {
         return;
     };
-    let base = std::env::var(super::BASE_URL_ENV)
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| super::DEFAULT_BASE_URL.into());
+    let Ok(base) = super::base_url_from_env() else {
+        return;
+    };
     let Ok(base) = manifest::release_base(&base) else {
         return;
     };
