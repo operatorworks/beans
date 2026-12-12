@@ -20,6 +20,9 @@ second.
 
 ## Install
 
+The release commands below require v0.5.1 or newer to have been promoted to
+latest. Before the first compatible promotion, use the source-build path below.
+
 ```bash
 curl -fsSL https://github.com/operatorworks/beans/releases/latest/download/install.sh | sh
 ```
@@ -50,7 +53,7 @@ CARGO_BUILD_JOBS=4 make release-build
 CARGO_BUILD_JOBS=4 make install
 # Equivalent direct Cargo install, after building the UI:
 make ui-install ui-build
-cargo install --locked --path .
+CARGO_BUILD_JOBS=4 cargo install --locked --path .
 ```
 
 `bn` needs system `git` on PATH. Assets are embedded during compilation;
@@ -67,15 +70,21 @@ official release manifests contain retired-origin URLs and cannot be used by the
 installer/updater. Keep those historical assets unchanged.
 
 For a pinned install, download the installer above to `install.sh`, then run
-`BN_INSTALL_VERSION=v0.5.1 sh install.sh`. For a file mirror, regenerate manifests
-with `distribution/manifest.py` using the exact mirror base, then run:
+`BN_INSTALL_VERSION=v0.5.1 sh install.sh`. For a file mirror, place all four raw
+assets in `$mirror/releases/download/v0.5.1/`, then generate the manifest with
+that exact mirror base and populate both pinned and latest routes:
 
 ```bash
+mkdir -p "$mirror/releases/latest/download"
+python3 -S distribution/manifest.py --tag v0.5.1 \
+  --base-url "file://$mirror/releases" --dir "$mirror/releases/download/v0.5.1" \
+  --output "$mirror/releases/download/v0.5.1/bn-manifest.json"
+cp -f "$mirror/releases/download/v0.5.1/bn-manifest.json" "$mirror/releases/latest/download/"
 BN_RELEASE_BASE_URL="file://$mirror/releases" BN_INSTALL_DIR="$dest" sh distribution/install.sh
 ```
 
 Clone `https://github.com/operatorworks/beans.git` and check out the desired
-release tag before a full source install. For a v0.5.1 checkout,
+release tag, or the pushed candidate SHA before tagging, for a full source install. For a v0.5.1 checkout,
 `CARGO_BUILD_JOBS=4 make install VERSION=v0.5.1` explicitly embeds that version. Direct Cargo Git installation is a CLI-only
 alternative with the committed placeholder UI:
 

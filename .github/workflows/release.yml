@@ -212,12 +212,13 @@ jobs:
           assert re.search(r'^default_base="([^"]+)"$', installer, re.M).group(1) == base
           manifest = json.loads(Path('release/bn-manifest.json').read_text())
           targets = {'linux-x86_64', 'linux-aarch64', 'macos-x86_64', 'macos-aarch64'}
-          assert manifest['schema'] == 1
+          assert type(manifest['schema']) is int and manifest['schema'] == 1
           assert set(manifest['sha256']) == targets
           assert set(manifest['assets']) == targets
           assert all(hashlib.sha256(Path(f'release/bn-{target}').read_bytes()).hexdigest() == digest
                      for target, digest in manifest['sha256'].items())
           assert manifest['tag'] == os.environ['BN_VERSION']
+          assert manifest['version'] == manifest['tag'][1:]
           assert all(url == f"{base}/download/{manifest['tag']}/bn-{target}"
                      for target, url in manifest['assets'].items())
           PYTHON

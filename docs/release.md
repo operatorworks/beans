@@ -58,15 +58,24 @@ use the retired origin. They are not valid latest fallbacks.
 
 See [all install paths](../README.md#install) for latest/pinned installers,
 exact-base file mirrors, full source installs and CLI-only Cargo Git installs.
-Before publication validate Cargo Git against the pushed candidate revision in
-an isolated Cargo cache, target directory and install root:
+Before publication validate Cargo Git against the pushed candidate revision.
+Set `TAG` to the release version being prepared (`vX.Y.Z`) and `CANDIDATE_SHA`
+to its full pushed commit SHA. Use isolated Cargo cache, target and install paths:
 
 ```bash
-BN_VERSION=v0.5.1 CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git --rev <candidate-sha> --bin bn --root <disposable-root> beans
+: "${TAG:?set the chosen release tag}"
+: "${CANDIDATE_SHA:?set the pushed candidate SHA}"
+lab=$(mktemp -d)
+BN_VERSION="$TAG" CARGO_HOME="$lab/cache" CARGO_TARGET_DIR="$lab/target" \
+  CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git \
+  --rev "$CANDIDATE_SHA" --bin bn --root "$lab/root" beans
+test "$(BN_NO_UPDATE_CHECK=1 "$lab/root/bin/bn" --version)" = "bn $TAG"
+BN_NO_UPDATE_CHECK=1 "$lab/root/bin/bn" --help >/dev/null
 ```
 
-Require `bn --version`, an offline `bn --help`, and the documented placeholder
-UI limitation. After publication repeat with `--tag v0.5.1`.
+Inspect the expected placeholder UI limitation using the disposable installed
+binary; the full-UI serve check must reject it specifically for the placeholder.
+After publication repeat with `--tag "$TAG"` in place of `--rev "$CANDIDATE_SHA"`.
 
 ## Workflow
 

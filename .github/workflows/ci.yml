@@ -34,6 +34,10 @@ jobs:
           # Immutable historical issue export; preserve authored bytes and provenance SHA-256.
           # This exact path alone is exempt; all other fixtures remain guarded.
           if [ -f "$historical_export" ] && [ ! -L "$historical_export" ]; then
+            if ! printf '%s  %s\n' '8cbbe31c98e116007f4fe357023e5c1e14c4f439d873b8a789fee1be54bf2a39' "$historical_export" | sha256sum --check --status; then
+              echo "::error::$historical_export differs from its immutable provenance digest"
+              exit 1
+            fi
             exceptions+=(":(exclude)$historical_export")
           fi
           if git grep -n -i -F "$retired_owner/$repository" -- . "${exceptions[@]}"; then
