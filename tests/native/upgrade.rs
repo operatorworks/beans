@@ -39,23 +39,26 @@ impl Releases {
     fn new(latest: &str) -> Option<Self> {
         Self::installed_at("install/bn", latest)
     }
+    fn copied(relative: &str) -> Self {
+        let sandbox = Sandbox::new();
+        let root = fs::canonicalize(&sandbox.0).unwrap();
+        let bn = root.join(relative);
+        fs::create_dir_all(bn.parent().unwrap()).unwrap();
+        fs::copy(env!("CARGO_BIN_EXE_bn"), &bn).unwrap();
+        Self {
+            original: fs::read(&bn).unwrap(),
+            _sandbox: sandbox,
+            root,
+            bn,
+        }
+    }
     fn installed_at(relative: &str, latest: &str) -> Option<Self> {
         if Command::new("curl").arg("--version").output().is_err() {
             assert!(std::env::var_os("CI").is_none(), "CI must provide curl");
             eprintln!("skipping: curl is not on PATH");
             return None;
         }
-        let sandbox = Sandbox::new();
-        let root = fs::canonicalize(&sandbox.0).unwrap();
-        let bn = root.join(relative);
-        fs::create_dir_all(bn.parent().unwrap()).unwrap();
-        fs::copy(env!("CARGO_BIN_EXE_bn"), &bn).unwrap();
-        let releases = Self {
-            original: fs::read(&bn).unwrap(),
-            _sandbox: sandbox,
-            root,
-            bn,
-        };
+        let releases = Self::copied(relative);
         let manifest = releases.publish(latest, &script(latest));
         let dir = releases.dir("latest/download");
         fs::create_dir_all(&dir).unwrap();
@@ -317,9 +320,7 @@ fn upgrade_is_documented_and_update_still_edits_issues() {
 
 #[test]
 fn upgrade_default_source_with_unset_and_empty_override() {
-    let Some(r) = Releases::new("v9.9.9") else {
-        return;
-    };
+    let r = Releases::copied("install/bn");
     let shim = r.root.join("shim");
     fs::create_dir(&shim).unwrap();
     let curl = shim.join("curl");
@@ -334,9 +335,11 @@ fn upgrade_default_source_with_unset_and_empty_override() {
         if log.exists() {
             fs::remove_file(&log).unwrap();
         }
-        let mut command = r.command("", &["upgrade", "--check", "--json"]);
+        let mut command = r.command(&r.base(), &["upgrade", "--check", "--json"]);
         command.env("PATH", &shim).env("REQUEST_LOG", &log);
-        if !empty {
+        if empty {
+            command.env("BN_RELEASE_BASE_URL", "");
+        } else {
             command.env_remove("BN_RELEASE_BASE_URL");
         }
         failed(&output(&mut command));
@@ -346,7 +349,7 @@ fn upgrade_default_source_with_unset_and_empty_override() {
     }
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
     fs::remove_file(&log).unwrap();
-    let mut command = r.command("", &["upgrade", "--check", "--json"]);
+    let mut command = r.command(&r.base(), &["upgrade", "--check", "--json"]);
     command.env("PATH", &shim).env("REQUEST_LOG", &log).env(
         "BN_RELEASE_BASE_URL",
         OsString::from_vec(b"file:///invalid/\xff".to_vec()),
