@@ -1,0 +1,3 @@
+# Preserve exact panel-input bytes, including numbered blank source lines.
+research/brief.md -whitespace
+research/*-packet.md -whitespace
