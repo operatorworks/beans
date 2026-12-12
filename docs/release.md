@@ -58,11 +58,15 @@ use the retired origin. They are not valid latest fallbacks.
 
 See [all install paths](../README.md#install) for latest/pinned installers,
 exact-base file mirrors, full source installs and CLI-only Cargo Git installs.
+### Cargo Git candidate check
+
 Before publication validate Cargo Git against the pushed candidate revision.
 Set `TAG` to the release version being prepared (`vX.Y.Z`) and `CANDIDATE_SHA`
 to its full pushed commit SHA. Use isolated Cargo cache, target and install paths:
 
 ```bash
+(
+set -eu
 : "${TAG:?set the chosen release tag}"
 : "${CANDIDATE_SHA:?set the pushed candidate SHA}"
 lab=$(mktemp -d)
@@ -71,10 +75,17 @@ BN_VERSION="$TAG" CARGO_HOME="$lab/cache" CARGO_TARGET_DIR="$lab/target" \
   --rev "$CANDIDATE_SHA" --bin bn --root "$lab/root" beans
 test "$(BN_NO_UPDATE_CHECK=1 "$lab/root/bin/bn" --version)" = "bn $TAG"
 BN_NO_UPDATE_CHECK=1 "$lab/root/bin/bn" --help >/dev/null
+if BN_NO_UPDATE_CHECK=1 sh distribution/serve-check.sh "$lab/root/bin/bn" >"$lab/ui.log" 2>&1; then
+  echo "expected the Cargo Git placeholder UI"
+  exit 1
+fi
+grep -F 'the binary embeds the placeholder UI' "$lab/ui.log"
+)
 ```
 
-Inspect the expected placeholder UI limitation using the disposable installed
-binary; the full-UI serve check must reject it specifically for the placeholder.
+This checks Cargo Git installation and explicit `BN_VERSION` embedding; the
+release checklist separately checks the package version. The serve probe must
+reject this CLI-only build specifically for the placeholder UI.
 After publication repeat with `--tag "$TAG"` in place of `--rev "$CANDIDATE_SHA"`.
 
 ## Workflow
@@ -115,7 +126,8 @@ It must pass against `bin/bn` from `make release-build` and fail against a
    entry in `Cargo.lock` to it; builds use `--locked`. Confirm with
    `make tidy-check` that nothing else in the lock changed. Merge through a
    normal pull request.
-2. Confirm `make ci` and a dry run are green on that `main` commit.
+2. Confirm `make ci` and a dry run are green on that `main` commit. Run the
+   [Cargo Git candidate check](#cargo-git-candidate-check) against that merged SHA.
 3. Obtain the owner’s explicit approval of the version and merged SHA. On that commit: `git tag -a vX.Y.Z -m "bn vX.Y.Z"`.
 4. `git push origin vX.Y.Z`. This publishes; it needs the repository owner's
    approval.
@@ -124,7 +136,8 @@ It must pass against `bin/bn` from `make release-build` and fail against a
    six assets, not a draft and not a prerelease, and
    `gh release view --json tagName` shows the tag.
 7. On a machine: run the installer, `bn --version`, `bn upgrade` (expect "up to
-   date") and `bn upgrade --check --json`.
+   date") and `bn upgrade --check --json`. Repeat the
+   [Cargo Git candidate check](#cargo-git-candidate-check) using the published `--tag`.
 
 ## Recovery
 

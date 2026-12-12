@@ -20,8 +20,8 @@ second.
 
 ## Install
 
-The release commands below require v0.5.1 or newer to have been promoted to
-latest. Before the first compatible promotion, use the source-build path below.
+The latest-release command below requires v0.5.1 or newer to have been promoted
+to latest. Before the first compatible promotion, use the source-build path below.
 
 ```bash
 curl -fsSL https://github.com/operatorworks/beans/releases/latest/download/install.sh | sh
@@ -69,18 +69,33 @@ Official GitHub manifest installs and upgrades require **v0.5.1 or newer**. Earl
 official release manifests contain retired-origin URLs and cannot be used by the current
 installer/updater. Keep those historical assets unchanged.
 
-For a pinned install, download the installer above to `install.sh`, then run
-`BN_INSTALL_VERSION=v0.5.1 sh install.sh`. For a file mirror, place all four raw
+For v0.5.0 and earlier installed binaries, use a fresh installer; their compiled
+default updater uses the retired origin.
+
+For a pinned install, fetch the installer from that tag:
+
+```bash
+curl -fsSL https://github.com/operatorworks/beans/releases/download/v0.5.1/install.sh -o install.sh
+BN_INSTALL_VERSION=v0.5.1 sh install.sh
+```
+
+For a file mirror, place all four raw
 assets in `$mirror/releases/download/v0.5.1/`, then generate the manifest with
 that exact mirror base and populate both pinned and latest routes:
 
 ```bash
+(
+set -eu
+: "${mirror:?set the mirror directory containing the release assets}"
+: "${dest:?set the install destination}"
+mirror=$(cd "$mirror" && pwd -P)
 mkdir -p "$mirror/releases/latest/download"
 python3 -S distribution/manifest.py --tag v0.5.1 \
   --base-url "file://$mirror/releases" --dir "$mirror/releases/download/v0.5.1" \
   --output "$mirror/releases/download/v0.5.1/bn-manifest.json"
 cp -f "$mirror/releases/download/v0.5.1/bn-manifest.json" "$mirror/releases/latest/download/"
 BN_RELEASE_BASE_URL="file://$mirror/releases" BN_INSTALL_DIR="$dest" sh distribution/install.sh
+)
 ```
 
 Clone `https://github.com/operatorworks/beans.git` and check out the desired

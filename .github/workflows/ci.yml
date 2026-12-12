@@ -39,8 +39,11 @@ jobs:
               exit 1
             fi
             exceptions+=(":(exclude)$historical_export")
+          else
+            echo "::error::$historical_export is missing or not a regular file"
+            exit 1
           fi
-          if git grep -n -i -F "$retired_owner/$repository" -- . "${exceptions[@]}"; then
+          if git grep --cached -n -i -F "$retired_owner/$repository" -- . "${exceptions[@]}"; then
             echo '::error::Retired repository reference found'
             exit 1
           else

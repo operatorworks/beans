@@ -246,7 +246,7 @@ or a Cargo `target/{debug,release}` directory are refused unless forced; use
 `make install` for those.
 
 Plain output is one line per event, such as `bn v0.5.1 is up to date`,
-`upgrading bn v0.5.0 -> v0.5.1` and `installed bn v0.5.1 at <path>`. `--json`
+`upgrading bn v0.5.1 -> v0.5.2` and `installed bn v0.5.2 at <path>`. `--json`
 prints one object with `current`, `latest`, `target`, `path`,
 `update_available` and `upgraded`; with `--version`, `latest` is the pinned tag. Other global flags are accepted and ignored.
 
