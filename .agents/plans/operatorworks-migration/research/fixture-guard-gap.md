@@ -1,17 +1,30 @@
-# Historical JSONL fixture versus recurrence guard
+# Historical JSONL fixture policy: resolved
 
-Discovered during the final broad guard audit after the reviewed source snapshot. No source fixture was modified.
+Decision: preserve `tests/fixtures/native-baseline/cmd/bn/testdata/beans_export_2026-09-10.jsonl` byte-for-byte and exempt only that exact fixture path from the recurrence guard, alongside `.agents/plans/**`. Put a comment beside the exclusion explaining immutable historical issue data and its provenance SHA-256. All other tracked product content, including sibling JSONL files, remains subject to the strict case-insensitive old-path guard. This is the planner's decision under Matt's follow-up instruction; Matt can override it. It introduces no runtime redirect, bridge, compatibility code or flag.
 
-The user asked to ignore JSONL fixtures in the initial reference inventory, and also requested a recurrence guard exempting only historical .agents/plans. A complete tracked-file search finds nine exact retired-repository references in seven records of `tests/fixtures/native-baseline/cmd/bn/testdata/beans_export_2026-09-10.jsonl`: lines 28 (two), 37, 39, 80, 83 (two), 86 and 172. They occur in historical description, close_reason and notes fields.
+## Source evidence rechecked for this follow-up
 
-`tests/fixtures/native-baseline/provenance.json` records the original authored-file SHA-256 for this fixture. `tests/fixtures/native-baseline/README.md` identifies these as static inputs with original provenance. `docs/verification.md:6–8` says independently authored semantic tests and byte preservation justify changes rather than blind expected-output regeneration. `tests/native/commands.rs:799–853` imports this fixture and verifies force reimport makes no change and no rejected issues.
+The export's actual SHA-256 is `8cbbe31c98e116007f4fe357023e5c1e14c4f439d873b8a789fee1be54bf2a39`, exactly matching its entry in `tests/fixtures/native-baseline/provenance.json`. That metadata records original source commit `718726a580c19becd5fb57513be9e76fda40ea26`. The fixture README identifies static authored inputs and original byte hashes, not generated current release configuration.
 
-The current only-plans-exempt guard will therefore fail before any regression occurs. This cannot be silently solved by exempting the fixture (changes the stated guard scope), rewriting preserved historical input (requires explicit policy choice), or hiding the literal behind JSON escaping (evades the policy).
+A case-insensitive JSON-field inventory finds nine occurrences of `mattsp1290/beans` in seven historical issue records. They are prose repository-path mentions in descriptions, closure reasons and notes, not executable release defaults, remote configuration or test URL parameters:
 
-Matt was asked to select one concrete policy: (1) retarget these nine fixture references mechanically and update affected provenance/test expectations without changing unrelated input; or (2) retain the fixture unchanged and explicitly exempt it from the guard. The first preserves the requested guard scope. The second preserves historical fixture bytes but changes the guard scope. No answer has been assumed.
+| Export line | Issue | Field | Occurrences |
+| --- | --- | --- | --- |
+| 28 | bean-counter-4q7 | description | 1 |
+| 28 | bean-counter-4q7 | close_reason | 1 |
+| 37 | bean-counter-6cq | notes | 1 |
+| 39 | bean-counter-67k | description | 1 |
+| 80 | beans-f06 | close_reason | 1 |
+| 83 | beans-vm4 | description | 2 |
+| 86 | beans-jt7 | description | 1 |
+| 172 | beans-vgn | description | 1 |
 
-Until resolved, implementation readiness is Blocked for package 1's guard/fixture boundary. All release authorization gates and unrelated work packages remain unchanged. After an answer, amend the affected work packages and refresh panel evidence as required by the implementation-plan skill; do not call this snapshot Ready while the policies conflict.
+`tests/native/commands.rs::native_live_bd_export_force_rerun_is_no_change_and_no_hub_errors` reads this file from disk, imports it into a disposable hub, requires more than ten imported issues and no rejected issues, then force-imports it again and asserts no rejected issues and unchanged hub HEAD. There is no fixed imported HEAD hash or byte-for-byte expected CLI output for this case. Repository searches for the export name and provenance metadata found no executable consumer enforcing this provenance digest. This does not make rewriting authored data desirable: replacement changes fixture bytes, the recorded digest ceases to describe them, and imported issue bodies/history change even if the semantic import/idempotence assertions still pass. Retargeting is therefore not a provenance-preserving simplification.
 
-## Recovery after the answer
+Keep this separate from `tests/fixtures/expected/config-codec.json`: package 1 still mechanically retargets current config examples there and preserves its original metadata with a documented substitution note. That fixture is not exempt.
 
-Record Matt's explicit choice in this file; amend 00/01/06/07 and research/brief.md/decision.md. If the choice changes the guard hard constraint, regenerate all three proposals and reopen selection; otherwise refresh the affected evidence and review boundary. Use fresh output directories, preserve the prior artifacts and follow the skill's three-seat refinement rules. For the installed helper, set IMPLEMENTATION_PLAN_SKILL_DIR to its local installation, prepend the compatible Cursor CLI and `$HOME/.local/bin` to PATH, and run `env -u CLAUDE_CODE_OAUTH_TOKEN python3 "$IMPLEMENTATION_PLAN_SKILL_DIR/scripts/panel.py" doctor`; then its `run --prompt <refreshed-packet> --out <new-research-directory>` for all seats. Only mark Ready after the policy is explicit and all required reviews/dispositions close. This authorizes no implementation, PR or release.
+## Guard and readiness consequences
+
+Package 1 specifies the exact-path exclusion and adjacent comment, passing tests for that path and historical plans, and failing tests for sibling/other JSONL paths, mixed-case URLs, active docs and command errors. Verify the original export digest during implementation review. Do not exempt a directory, hide paths through escaping or broaden allowances.
+
+The initial audit skipped JSONL by instruction; the later full audit exposed the mismatch. This follow-up resolves it explicitly. Status: Ready for implementation. The user explicitly requests one quick consistency self-review and no full panel for this amendment. Historical panel packets remain unchanged and are not presented as approval of these new decisions. Release/version authorization remains a separate gate; no implementation, test imports or hub writes occurred during this planning follow-up.

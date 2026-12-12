@@ -1,10 +1,11 @@
 # 6. Risks and decisions for Matt
 
-One real source-policy decision blocks implementation readiness. Release authorization remains a separate future gate; planning authorizes none of the actions below.
+The plan is Ready for implementation. The fixture policy below is decided and overridable by Matt. Release authorization remains a separate future gate; planning authorizes none of the actions below.
 
 | Decision/risk | Recommendation | Owner and resolution point |
 | --- | --- | --- |
-| Historical JSONL fixture versus guard | Nine old-path references exist in the preserved fixture; choose retargeting plus documented provenance/test adjustments, or explicitly narrow the guard. No default chosen. See research/fixture-guard-gap.md. | Matt; blocking for package 1 and plan readiness. Answer the pending fixture-policy question, then refresh source packet/selection/refinement as required. |
+| Historical JSONL fixture versus guard (decided) | Preserve the immutable export and its matching provenance digest; exempt only that exact path with a comment. All other fixtures remain guarded. See research/fixture-guard-gap.md. | Evidence-backed plan decision; Matt may override before implementation. No readiness hold. |
+| Second release for forward HTTPS proof | Does Matt want a second tiny authorized release, e.g. v0.5.2, purely to prove default v0.5.1 → newer upgrade over HTTPS? Otherwise run the exact package 4 procedure when any later release is published. | Matt; only v0.5.1 is currently planned. Each tag needs separate explicit version/SHA approval; no second release is authorized here. |
 | Release version | v0.5.1; choose a greater patch if already occupied at implementation time | Matt, before version-bump commit/release approval; non-blocking for URL changes |
 | Stale v0.3.0–v0.5.0 releases | Leave release assets/tags untouched; document only v0.5.1+ manifest installs | Plan default; Matt can change documentation policy before publication, non-blocking |
 | Release authorization | Matt explicitly approves the version and merged main SHA before annotated tag creation/push | Blocking for release only; approval is not supplied by this planning request |

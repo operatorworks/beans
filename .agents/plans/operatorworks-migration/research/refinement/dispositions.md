@@ -29,7 +29,7 @@ All pass-1 responses were read end to end. Findings were checked against the unc
 | Grok 5 | Accept latest-lag gate and canonical managed-path exclusion before rollout. | 04 steps 1–2 |
 | Grok 6 | Accept explicit scan, fixture, historical-assets, UI, notice, override, effective-org-policy and annotated-tag checklist entries. Final panel coverage/hash recorded at closure. | 07 checklist; 00 |
 
-No correction adds compatibility machinery or changes production ownership/schema. One focused follow-up verifies the corrected test boundary, install readiness and source-grounded contracts. Any unresolved material finding after that pass leaves Status: Blocked with an owner/unblock action.
+No correction adds compatibility machinery or changes production ownership/schema. One focused follow-up verifies the corrected test boundary, install readiness and source-grounded contracts. This describes the original panel boundary; the later user-requested fixture resolution and quick self-review are recorded below.
 
 ## Focused follow-up dispositions (caller-verified local corrections)
 
@@ -39,4 +39,4 @@ No correction adds compatibility machinery or changes production ownership/schem
 - These are local command/checklist consistency corrections after the reviewed packet; final snapshot inventory records the delivered documents separately. No architecture or compatibility constraint changes.
 
 - Grok focused follow-up timed out (exit 124, configured 600 seconds). Its sole corrected retry extended timeout to 1200 seconds; it was intentionally interrupted when the late JSONL source finding made the reviewed packet incomplete. No final retry response is claimed. Raw partial artifacts remain local, sanitized failure metadata is committed.
-- Late fixture/guard conflict is **unresolved**, owner Matt; evidence and exact unblock action are in research/fixture-guard-gap.md. The delivered plan is Blocked. Refresh/reopen affected planning after policy confirmation; do not reuse stale review evidence as approval.
+- Follow-up resolution supersedes the former fixture-policy hold: Matt instructed the planner to decide using evidence. Preserve the exact historical export and its matching original digest; use a commented exact-path exception, strict everywhere else. See research/fixture-guard-gap.md. The plan is Ready for implementation; Matt can override this decision. The same follow-up requires live Spark integration steps and one quick self-review, without another panel. Historical packets and provider responses remain unchanged; they do not constitute review of this amendment.
