@@ -199,6 +199,24 @@ jobs:
           cp -f distribution/install.sh release/install.sh
           ls -l release
           cat release/bn-manifest.json
+      - name: Require matching release origins and asset URLs
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, re
+          from pathlib import Path
+          base = "https://github.com/operatorworks/beans/releases"
+          assert base == f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases"
+          rust = Path('src/upgrade/mod.rs').read_text()
+          installer = Path('distribution/install.sh').read_text()
+          assert re.search(r'DEFAULT_BASE_URL: &str =\s*"([^"]+)"', rust).group(1) == base
+          assert re.search(r'^default_base="([^"]+)"$', installer, re.M).group(1) == base
+          manifest = json.loads(Path('release/bn-manifest.json').read_text())
+          targets = {'linux-x86_64', 'linux-aarch64', 'macos-x86_64', 'macos-aarch64'}
+          assert set(manifest['assets']) == targets
+          assert manifest['tag'] == os.environ['BN_VERSION']
+          assert all(url == f"{base}/download/{manifest['tag']}/bn-{target}"
+                     for target, url in manifest['assets'].items())
+          PYTHON
       - uses: actions/upload-artifact@v7
         with:
           name: release-assets
@@ -276,7 +294,9 @@ jobs:
           [ "$($EXEC "$BN" --version)" = "bn $BN_VERSION" ]
       - name: Upgrade the installed binary in place
         run: |
-          $EXEC "$BN" upgrade --version "$BN_VERSION" --force
+          result=$($EXEC "$BN" upgrade --version "$BN_VERSION" --force --json)
+          jq -e --arg tag "$BN_VERSION" --arg target "${{ matrix.name }}" --arg path "$BN" \
+            '.upgraded == true and .latest == $tag and .target == $target and .path == $path' <<<"$result"
           [ "$($EXEC "$BN" --version)" = "bn $BN_VERSION" ]
       - name: Serve the embedded UI
         run: $EXEC sh distribution/serve-check.sh "$BN"
@@ -311,7 +331,8 @@ jobs:
               BN_INSTALL_DIR="$RUNNER_TEMP/latest" sh &&
               [ "$("$BN" --version)" = "bn $BN_VERSION" ] &&
               "$BN" upgrade --check --json |
-              jq -e --arg tag "$BN_VERSION" '.latest == $tag and .update_available == false'
+              jq -e --arg tag "$BN_VERSION" --arg path "$BN" \
+                '.current == $tag and .latest == $tag and .upgraded == false and .update_available == false and .target == "linux-x86_64" and .path == $path'
           }
           # The latest redirect can lag the edit.
           for attempt in $(seq 1 12); do

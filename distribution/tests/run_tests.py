@@ -92,6 +92,13 @@ class ManifestTests(TempCase):
             self.assertEqual(data["sha256"][t], want)
         self.assertTrue(text.endswith("}\n"))
 
+    def test_new_origin_manifest(self):
+        base = "https://github.com/operatorworks/beans/releases"
+        data = json.loads(self.generate(base))
+        self.assertEqual(data["assets"], {
+            t: base + "/download/v1.2.3/bn-" + t for t in TARGETS
+        })
+
     def test_manifest_line_shape(self):
         lines = self.generate().split("\n")
         for block, value in (("assets", r"https://[^\"\n]+"), ("sha256", "[0-9a-f]{64}")):
@@ -191,6 +198,26 @@ class InstallerTests(TempCase):
         self.assertTrue(os.stat(self.installed()).st_mode & stat.S_IXUSR)
         self.assertIn("Installed bn v9.9.9", r.stdout)
         self.assertEqual(self.leftovers(), [])
+
+    def test_unset_and_empty_override_use_default_without_network(self):
+        self.put_existing()
+        shim = os.path.join(self.tmp, "default-shim")
+        log = os.path.join(self.tmp, "requests")
+        write_file(os.path.join(shim, "curl"),
+                   '#!/bin/sh\nprintf "%s\\n" "$@" > "$REQUEST_LOG"\nexit 22\n', 0o755)
+        for value in (None, ""):
+            env = self.env(BN_INSTALL_DIR=self.dest)
+            env["PATH"] = shim + os.pathsep + env["PATH"]
+            env["REQUEST_LOG"] = log
+            if value is None:
+                env.pop("BN_RELEASE_BASE_URL", None)
+            else:
+                env["BN_RELEASE_BASE_URL"] = value
+            r = self.install(env=env)
+            self.assertNotEqual(r.returncode, 0)
+            with open(log) as f:
+                self.assertIn("https://github.com/operatorworks/beans/releases/latest/download/bn-manifest.json", f.read().splitlines())
+            self.assert_untouched()
 
     def test_default_directory(self):
         self.release("v9.9.9", latest=True)

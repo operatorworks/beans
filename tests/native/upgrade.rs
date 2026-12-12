@@ -160,12 +160,31 @@ fn upgrade_version_installs_the_pinned_release() {
         return;
     };
     r.publish("v9.9.8", &script("v9.9.8"));
-    let out = r.run(&["upgrade", "--version", "v9.9.8"]);
+    let check = r.run(&["upgrade", "--version", "v9.9.8", "--check", "--json"]);
+    assert!(check.status.success(), "{}", stderr(&check));
+    let report: serde_json::Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(report["latest"], "v9.9.8");
+    assert_eq!(report["upgraded"], false);
+    assert!(r.unchanged());
+    let out = r.run(&["upgrade", "--version", "v9.9.8", "--json"]);
     assert!(out.status.success(), "{}", stderr(&out));
-    // The root `--version` banner would print `bn <BN_VERSION>` and install nothing.
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(!stdout.starts_with("bn "), "{stdout}");
-    assert_eq!(fs::read_to_string(&r.bn).unwrap(), script("v9.9.8"));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["upgraded"], true);
+    assert_eq!(report["latest"], "v9.9.8");
+    assert_eq!(report["target"], target());
+    assert_eq!(report["path"], r.bn.to_str().unwrap());
+    assert_eq!(
+        fs::read(&r.bn).unwrap(),
+        fs::read(r.asset("v9.9.8")).unwrap()
+    );
+    assert_eq!(
+        fs::metadata(&r.bn).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+    assert!(r.temps().is_empty());
+    let banner = output(&mut Command::new(&r.bn));
+    assert!(banner.status.success());
+    assert_eq!(banner.stdout, b"bn v9.9.8\n");
     let Some(r) = Releases::new("v9.9.9") else {
         return;
     };
@@ -294,4 +313,32 @@ fn upgrade_is_documented_and_update_still_edits_issues() {
     );
     assert!(!update.contains("release"), "{update}");
     assert!(s.ok(&["upgrade", "--help"]).contains("--version <tag>"));
+}
+
+#[test]
+fn upgrade_default_source_with_unset_and_empty_override() {
+    let Some(r) = Releases::new("v9.9.9") else {
+        return;
+    };
+    let shim = r.root.join("shim");
+    fs::create_dir(&shim).unwrap();
+    let curl = shim.join("curl");
+    fs::write(
+        &curl,
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$REQUEST_LOG\"\nexit 22\n",
+    )
+    .unwrap();
+    fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
+    let log = r.root.join("requests");
+    for empty in [false, true] {
+        let mut command = r.command("", &["upgrade", "--check", "--json"]);
+        command.env("PATH", &shim).env("REQUEST_LOG", &log);
+        if !empty {
+            command.env_remove("BN_RELEASE_BASE_URL");
+        }
+        failed(&output(&mut command));
+        let requests = fs::read_to_string(&log).unwrap();
+        assert!(requests.lines().any(|s| s == "https://github.com/operatorworks/beans/releases/latest/download/bn-manifest.json"), "{requests}");
+        assert!(r.unchanged());
+    }
 }

@@ -215,6 +215,10 @@ mod tests {
         let Some(tree) = Tree::new("v9.9.9", RELEASED) else {
             return;
         };
+        let check = tree.check("v0.0.1");
+        assert!(check.update_available && !check.upgraded);
+        assert_eq!(check.latest, "v9.9.9");
+        assert!(tree.unchanged());
         let outcome = tree.run("v0.0.1", SMOKE_TIMEOUT).unwrap();
         assert!(outcome.upgraded && outcome.update_available);
         assert_eq!(outcome.latest, "v9.9.9");
@@ -222,6 +226,9 @@ mod tests {
         let mode = fs::metadata(tree.exe()).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o755);
         assert!(tree.temps().is_empty());
+        let banner = Command::new(tree.exe()).arg("--version").output().unwrap();
+        assert!(banner.status.success());
+        assert_eq!(banner.stdout, b"bn v9.9.9\n");
     }
 
     #[test]

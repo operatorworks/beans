@@ -140,7 +140,9 @@ fn load_project_config_reads_name_prefix_remotes() {
     assert_eq!(cfg.prefix, cfg.name);
     assert_eq!(
         cfg.remotes.unwrap(),
-        [YamlString::from("https://github.com/operatorworks/exampleA")]
+        [YamlString::from(
+            "https://github.com/operatorworks/exampleA"
+        )]
     );
 }
 #[test]

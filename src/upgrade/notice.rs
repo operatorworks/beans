@@ -208,22 +208,41 @@ mod tests {
     fn cache_corruption_clock_rollback_and_source_change_trigger_check() {
         let dir = dir();
         std::fs::write(dir.path().join("update-check.json"), b"broken").unwrap();
-        assert!(check(dir.path(), "one", "v1.0.0", 100, || Some("v2.0.0".into())).is_some());
+        assert!(
+            check(
+                dir.path(),
+                super::super::DEFAULT_BASE_URL,
+                "v1.0.0",
+                100,
+                || Some("v2.0.0".into())
+            )
+            .is_some()
+        );
         let path = dir.path().join("update-check.json");
         let mut newer: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         newer["future_metadata"] = serde_json::json!({"ignored": true});
         std::fs::write(path, newer.to_string()).unwrap();
         assert!(
-            check(dir.path(), "one", "v1.0.0", 101, || panic!(
-                "unknown fields must not expire a cached check"
-            ))
+            check(
+                dir.path(),
+                super::super::DEFAULT_BASE_URL,
+                "v1.0.0",
+                101,
+                || panic!("unknown fields must not expire a cached check")
+            )
             .is_some()
         );
         assert!(
-            check(dir.path(), "one", "v1.0.0", 99, || Some("v3.0.0".into()))
-                .unwrap()
-                .contains("v3.0.0")
+            check(
+                dir.path(),
+                super::super::DEFAULT_BASE_URL,
+                "v1.0.0",
+                99,
+                || Some("v3.0.0".into())
+            )
+            .unwrap()
+            .contains("v3.0.0")
         );
         assert!(check(dir.path(), "two", "v1.0.0", 100, || None).is_none());
     }
