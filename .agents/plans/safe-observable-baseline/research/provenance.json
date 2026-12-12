@@ -1,0 +1,74 @@
+[
+  {
+    "phase": "proposals",
+    "seat": "opus",
+    "status": "complete",
+    "prompt_sha256": "be91016ca00140393dbc53b96e6a647f82346d5d14db4a12bccd3aa109d6afce",
+    "reported_model": "claude-opus-5-5",
+    "requested_model": "opus"
+  },
+  {
+    "phase": "proposals",
+    "seat": "sol",
+    "status": "complete",
+    "prompt_sha256": "be91016ca00140393dbc53b96e6a647f82346d5d14db4a12bccd3aa109d6afce",
+    "reported_model": null,
+    "requested_model": "gpt-6.1-sol"
+  },
+  {
+    "phase": "proposals",
+    "seat": "grok",
+    "status": "complete",
+    "prompt_sha256": "be91016ca00140393dbc53b96e6a647f82346d5d14db4a12bccd3aa109d6afce",
+    "reported_model": "grok-4.7",
+    "requested_model": "grok-4.7"
+  },
+  {
+    "phase": "divergence",
+    "seat": "opus",
+    "status": "complete",
+    "prompt_sha256": "b3fbcdb5a6f1890cf46087367089757a3a21a15dbb634464fd226fe73651a87e",
+    "reported_model": "claude-opus-5-5",
+    "requested_model": "opus"
+  },
+  {
+    "phase": "divergence",
+    "seat": "sol",
+    "status": "complete",
+    "prompt_sha256": "b3fbcdb5a6f1890cf46087367089757a3a21a15dbb634464fd226fe73651a87e",
+    "reported_model": null,
+    "requested_model": "gpt-6.1-sol"
+  },
+  {
+    "phase": "divergence",
+    "seat": "grok",
+    "status": "complete",
+    "prompt_sha256": "b3fbcdb5a6f1890cf46087367089757a3a21a15dbb634464fd226fe73651a87e",
+    "reported_model": "grok-4.7",
+    "requested_model": "grok-4.7"
+  },
+  {
+    "phase": "refinement",
+    "seat": "opus",
+    "status": "complete",
+    "prompt_sha256": "84fb6fe0ea196b147657b96977f852b7e2ee661909b2b8929b673bce2d54c1be",
+    "reported_model": "claude-opus-5-5",
+    "requested_model": "opus"
+  },
+  {
+    "phase": "refinement",
+    "seat": "sol",
+    "status": "complete",
+    "prompt_sha256": "84fb6fe0ea196b147657b96977f852b7e2ee661909b2b8929b673bce2d54c1be",
+    "reported_model": null,
+    "requested_model": "gpt-6.1-sol"
+  },
+  {
+    "phase": "refinement",
+    "seat": "grok",
+    "status": "complete",
+    "prompt_sha256": "84fb6fe0ea196b147657b96977f852b7e2ee661909b2b8929b673bce2d54c1be",
+    "reported_model": "grok-4.7",
+    "requested_model": "grok-4.7"
+  }
+]
