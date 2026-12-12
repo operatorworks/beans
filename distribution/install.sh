@@ -7,7 +7,7 @@
 #   BN_RELEASE_BASE_URL   release base URL, https:// or file://
 set -eu
 
-default_base="https://github.com/mattsp1290/beans/releases"
+default_base="https://github.com/operatorworks/beans/releases"
 tmp=
 
 fail() {

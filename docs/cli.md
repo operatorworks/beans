@@ -251,10 +251,16 @@ prints one object with `current`, `latest`, `target`, `path`,
 `update_available` and `upgraded`; with `--version`, `latest` is the pinned tag. Other global flags are accepted and ignored.
 
 `BN_RELEASE_BASE_URL` replaces the default
-`https://github.com/mattsp1290/beans/releases` for both `bn upgrade` and the
+`https://github.com/operatorworks/beans/releases` for both `bn upgrade` and the
 installer. It must start with `https://` or `file://`, and every asset URL in a
 manifest must equal `<base>/download/<tag>/bn-<target>` exactly. See
 [release.md](release.md) for the manifest and the installer.
+
+Installation requires v0.5.1+ manifests. See [README install paths](../README.md#install)
+for latest and pinned installers, exact-base file mirrors, full `make install`
+(Rust 1.98.1 and Node 24), and CLI-only Cargo Git installs with placeholder UI.
+Source/Cargo installations use source rebuilds for updates. Empty or unset
+`BN_RELEASE_BASE_URL` selects the default above.
 
 ## Shell and browser integration
 

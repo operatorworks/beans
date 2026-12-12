@@ -21,7 +21,7 @@ second.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/mattsp1290/beans/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/operatorworks/beans/releases/latest/download/install.sh | sh
 ```
 
 The installer downloads the prebuilt `bn` for Linux or macOS on x86_64 or
@@ -45,9 +45,9 @@ To build from source instead:
 
 ```bash
 # From a source checkout with Rust 1.98.1 and Node 24:
-make release-build
+CARGO_BUILD_JOBS=4 make release-build VERSION=v0.5.1
 # Install the same complete app into Cargo's configured bin directory:
-make install
+CARGO_BUILD_JOBS=4 make install VERSION=v0.5.1
 # Equivalent direct Cargo install, after building the UI:
 make ui-install ui-build
 cargo install --locked --path .
@@ -57,9 +57,32 @@ cargo install --locked --path .
 `make build` works without Node using the committed placeholder, while
 `make release-build` and `make install` embed the complete board and wiki.
 Prebuilt binaries are published on
-[GitHub Releases](https://github.com/mattsp1290/beans/releases); no package
+[GitHub Releases](https://github.com/operatorworks/beans/releases); no package
 registry release exists. `bn upgrade` refuses Cargo-installed and build-tree
 binaries unless forced; rebuild those from source.
+
+Manifest-based installs and upgrades require **v0.5.1 or newer**. Earlier
+release manifests contain retired-origin URLs and cannot be used by the current
+installer/updater. Keep those historical assets unchanged.
+
+For a pinned install, download the installer above to `install.sh`, then run
+`BN_INSTALL_VERSION=v0.5.1 sh install.sh`. For a file mirror, regenerate manifests
+with `distribution/manifest.py` using the exact mirror base, then run:
+
+```bash
+BN_RELEASE_BASE_URL="file://$mirror/releases" BN_INSTALL_DIR="$dest" sh distribution/install.sh
+```
+
+Clone `https://github.com/operatorworks/beans.git` and check out the desired
+release tag before a full source install. Direct Cargo Git installation is a
+CLI-only alternative with the committed placeholder UI:
+
+```bash
+BN_VERSION=v0.5.1 CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git --tag v0.5.1 --bin bn beans
+```
+
+Use `make install` for the complete board/wiki. Maintain source/Cargo installs
+by rebuilding from source; ordinary `bn upgrade` refuses them unless forced.
 
 ## Quick start
 

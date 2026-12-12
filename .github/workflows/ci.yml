@@ -24,6 +24,25 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - name: repository-location-check
+        shell: bash
+        run: |
+          retired_owner=mattsp1290
+          repository=beans
+          # Immutable historical issue export; preserve authored bytes and provenance SHA-256.
+          # This exact path alone is exempt; all other fixtures remain guarded.
+          if git grep -n -i -F "$retired_owner/$repository" -- . \
+            ':(exclude).agents/plans/**' \
+            ':(exclude)tests/fixtures/native-baseline/cmd/bn/testdata/beans_export_2026-09-10.jsonl' ; then
+            echo '::error::Retired repository reference found'
+            exit 1
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then
+              echo "::error::Repository scan failed (exit $status)"
+              exit "$status"
+            fi
+          fi
       - name: Download the built UI
         uses: actions/download-artifact@v8
         with:

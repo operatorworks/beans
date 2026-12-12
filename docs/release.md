@@ -20,7 +20,7 @@ Binaries are raw and unarchived, embed the complete UI and report `bn vX.Y.Z`.
 The installer and `bn upgrade` (see [cli.md](cli.md)) both read the manifest
 from `<base>/latest/download/bn-manifest.json`, or from
 `<base>/download/<tag>/bn-manifest.json` for a pinned version, where `<base>`
-is `https://github.com/mattsp1290/beans/releases` or `BN_RELEASE_BASE_URL`.
+is `https://github.com/operatorworks/beans/releases` or `BN_RELEASE_BASE_URL`.
 
 ### Manifest contract (schema 1)
 
@@ -29,10 +29,10 @@ is `https://github.com/mattsp1290/beans/releases` or `BN_RELEASE_BASE_URL`.
 ```json
 {
   "schema": 1,
-  "version": "0.3.0",
-  "tag": "v0.3.0",
+  "version": "0.5.1",
+  "tag": "v0.5.1",
   "assets": {
-    "linux-x86_64": "https://github.com/mattsp1290/beans/releases/download/v0.3.0/bn-linux-x86_64"
+    "linux-x86_64": "https://github.com/operatorworks/beans/releases/download/v0.5.1/bn-linux-x86_64"
   },
   "sha256": {
     "linux-x86_64": "<64 lowercase hex>"
@@ -51,6 +51,22 @@ string.
 
 The manifest and the binaries share one origin, so the digest detects
 corruption, not a compromised release. Artifact attestations are not produced.
+
+Only v0.5.1+ manifests work with the current installer and updater. Historical
+v0.3.0–v0.5.0 assets, manifests and tags remain unchanged; their manifest URLs
+use the retired origin. They are not valid latest fallbacks.
+
+See [all install paths](../README.md#install) for latest/pinned installers,
+exact-base file mirrors, full source installs and CLI-only Cargo Git installs.
+Before publication validate Cargo Git against the pushed candidate revision in
+an isolated Cargo cache, target directory and install root:
+
+```bash
+BN_VERSION=v0.5.1 CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git --rev <candidate-sha> --bin bn --root <disposable-root> beans
+```
+
+Require `bn --version`, an offline `bn --help`, and the documented placeholder
+UI limitation. After publication repeat with `--tag v0.5.1`.
 
 ## Workflow
 
@@ -91,7 +107,7 @@ It must pass against `bin/bn` from `make release-build` and fail against a
    `make tidy-check` that nothing else in the lock changed. Merge through a
    normal pull request.
 2. Confirm `make ci` and a dry run are green on that `main` commit.
-3. On the merged commit: `git tag -a vX.Y.Z -m "bn vX.Y.Z"`.
+3. Obtain the owner’s explicit approval of the version and merged SHA. On that commit: `git tag -a vX.Y.Z -m "bn vX.Y.Z"`.
 4. `git push origin vX.Y.Z`. This publishes; it needs the repository owner's
    approval.
 5. Watch the run: `gh run watch`.
@@ -114,11 +130,14 @@ without the repository owner's approval.
 - **`publish` fails:** a draft may remain. `releases/latest` ignores drafts, and
   re-running the job deletes and recreates the draft.
 - **`smoke` fails:** a public prerelease remains that the installer default and
-  `bn upgrade` never select. Delete that prerelease, fix on `main` and tag the
-  next patch version.
+  `bn upgrade` never select. Obtain owner authorization before deleting or
+  editing the release; fix on `main` and request the next patch tag.
 - **`promote` fails after marking latest:** this is the only path to a bad
-  latest release. Mark an older release latest with
-  `gh release edit <older-tag> --latest`, or delete the release.
+  latest release. Preserve local backups and halt managed rollout. Public latest
+  downloads may remain defective; report the affected route and obtain owner
+  authorization before editing or withdrawing the release. Only a known-good
+  v0.5.1+ release can be a latest fallback. If none exists, fix on `main` and
+  request an authorized next patch; never promote a stale manifest release.
 
 `validate`, `publish`, `smoke` and `promote` cannot be exercised by a dry run.
 Do not re-run the jobs of a tag that a newer release has superseded; `promote`
@@ -127,7 +146,7 @@ refuses it.
 An installer killed by `SIGKILL` can leave a `.bn-install.*` file in the install
 directory. Nothing removes it automatically; delete it by hand.
 
-A user rolls back with `bn upgrade --version <older-tag>` or
+A user rolls back to a known-good v0.5.1+ release with `bn upgrade --version <older-tag>` or
 `BN_INSTALL_VERSION=<older-tag>` with the installer.
 
 ## Adding a target

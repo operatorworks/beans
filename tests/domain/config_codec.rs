@@ -134,13 +134,13 @@ fn load_project_config_reads_name_prefix_remotes() {
     use beans::domain::config::load_project_config;
     let work = TempDir::new();
     let path = work.0.join("beans.toml");
-    std::fs::write(&path,b"name = \"exampleA\"\nprefix = \"exampleA\"\nremotes = [\"https://github.com/mattsp1290/exampleA\"]\n").unwrap();
+    std::fs::write(&path,b"name = \"exampleA\"\nprefix = \"exampleA\"\nremotes = [\"https://github.com/operatorworks/exampleA\"]\n").unwrap();
     let cfg = load_project_config(&path).unwrap();
     assert_eq!(cfg.name, YamlString::from("exampleA"));
     assert_eq!(cfg.prefix, cfg.name);
     assert_eq!(
         cfg.remotes.unwrap(),
-        [YamlString::from("https://github.com/mattsp1290/exampleA")]
+        [YamlString::from("https://github.com/operatorworks/exampleA")]
     );
 }
 #[test]
@@ -151,8 +151,8 @@ fn encode_project_config_round_trip() {
         prefix: "bean-counter".into(),
         remotes: Some(
             [
-                "https://github.com/mattsp1290/beans",
-                "git@github.com:mattsp1290/beans.git",
+                "https://github.com/operatorworks/beans",
+                "git@github.com:operatorworks/beans.git",
             ]
             .map(YamlString::from)
             .to_vec(),

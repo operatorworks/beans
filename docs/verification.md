@@ -131,3 +131,8 @@ lost push responses. `tests/native_git_runner.rs` isolates PATH fixtures in
 subprocesses to test pipe draining, raw bytes, deadlines and descendant cleanup.
 These are native evidence, not an expansion of the Verus model or a guarantee
 against external writers, escaped process groups or uninterruptible kernel I/O.
+
+Config-codec corpus remote examples were mechanically substituted to the current
+repository owner, including encoded UTF-8 output and decoded expectations. The
+original `source_sha` and `harness_sha256` provenance fields remain unchanged;
+these example rows are no longer untouched original oracle bytes.

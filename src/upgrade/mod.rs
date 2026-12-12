@@ -20,7 +20,7 @@ pub(crate) use install::cargo_bins;
 use version::Decision;
 
 pub(crate) const BASE_URL_ENV: &str = "BN_RELEASE_BASE_URL";
-pub(crate) const DEFAULT_BASE_URL: &str = "https://github.com/mattsp1290/beans/releases";
+pub(crate) const DEFAULT_BASE_URL: &str = "https://github.com/operatorworks/beans/releases";
 pub(crate) const SMOKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn status_line(decision: Decision, current: &str, latest: &str) -> String {
