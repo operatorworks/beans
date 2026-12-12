@@ -1,0 +1,13 @@
+# Execution handoff
+
+1. Use feat/bn-serve-hardening based on origin/main at b9d3c8c. Establish the typed admission rules, parser table and launch lifecycle in 01. Bind, obtain the real port, generate the credential and finish startup before announcing readiness.
+2. Put admission on the production router and cover the actual SSE and fallback routes. Implement the zero-call and positive controls in 03 as soon as the admission seam exists. Keep Git effects in the existing mutation adapter.
+3. Implement 02 against the agreed credential transport. Migrate positive TCP helpers, shell consumers, UI, README, docs/server.md, docs/cli.md and Clap help together. Coordinate changes to fixtures so existing tests still exercise their intended layer.
+4. Run 03 on the build host. Run make ci, make release-build and distribution/serve-check.sh bin/bn with the full embedded UI. Inspect bn serve --help from the built binary. Restore the tracked ui/dist/index.html placeholder and exclude generated assets. Confirm only intended source and test changes remain.
+5. Run the implementation review-gauntlet at medium tier with Opus, Sol and Grok, then a Sonnet second pass on the revised diff. Resolve material findings and rerun affected gates before merge.
+
+PR #28 concerns the v0.5.1 release URL migration. Keep this change based on main. README.md and docs/cli.md have shared ownership across the branches. On normal merge/rebase keep the migration's release URLs and the new serve instructions, then reread the two complete examples. Compare git diff --name-only against the migration branch before integrating, especially distribution smoke tests. Leave installer, upgrade logic, release identity, workflows and release docs to #28 unless a concrete serving consumer needs adjustment. No release tag or release operation belongs to this work.
+
+Ship server, UI and docs as one release unit after positive and denial tests pass. Restart rotates the credential. A user recovers from stale credentials by reopening the current launch URL. No hub conversion, migration or feature flag. If admission or UI bootstrap fails in production, stop the listener and use the CLI while correcting the regression. Reverting the hardening would restore the reported exposure.
+
+Done means all four work packages agree on tested status codes, every protected route rejects unauthenticated access, rejected writes have zero writer invocations and zero scratch-origin changes, one valid write pushes, and the full embedded UI still renders and receives reloads. Defer network serving and multi-user identity. Preserve the distinction between reported baseline observations and checks run on the candidate.

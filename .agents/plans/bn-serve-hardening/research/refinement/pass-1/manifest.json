@@ -1,0 +1,29 @@
+[
+  {
+    "seat": "opus",
+    "requested_model": "opus",
+    "reported_model": "claude-opus-5-5",
+    "status": "complete",
+    "prompt_sha256": "74275d5840e3abebd2ed11667625d91061b5c3244118b5880f2036e0acc7e4d8",
+    "duration_seconds": 66.86,
+    "exit_code": 0
+  },
+  {
+    "seat": "sol",
+    "requested_model": "gpt-6.1-sol",
+    "reported_model": null,
+    "status": "complete",
+    "prompt_sha256": "74275d5840e3abebd2ed11667625d91061b5c3244118b5880f2036e0acc7e4d8",
+    "duration_seconds": 66.75,
+    "exit_code": 0
+  },
+  {
+    "seat": "grok",
+    "requested_model": "grok-4.7-high",
+    "reported_model": "Grok 4.7 256K High",
+    "status": "complete",
+    "prompt_sha256": "74275d5840e3abebd2ed11667625d91061b5c3244118b5880f2036e0acc7e4d8",
+    "duration_seconds": 231.67,
+    "exit_code": 0
+  }
+]

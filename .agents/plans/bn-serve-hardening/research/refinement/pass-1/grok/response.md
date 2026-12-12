@@ -1,0 +1,19 @@
+Admission on the assembled router, before the `mod.rs` Bytes extractor, `spawn_blocking`, SSE subscribe, index access, and `mutations::mutate`, is the right boundary. The plan already binds from `local_addr()`, checks one loopback Host and a matching Origin, credentials every `/api` descendant, keeps the shell public only after provenance, uses `X-Bn-Token` with a 32-byte compare, requires JSON on the four write methods, emits no CORS grants, and pairs a zero-call wrapper with an unchanged bare ref. The live script stays on the hardened binary. The old 200 / 201 / 200 results stay historical.
+
+**Readiness.** Health is a credentialed API read, while `distribution/serve-check.sh` and `scripts/manual-prompt-journey.sh` poll it. An unauthenticated wait never sees 200, so a live process looks dead. Ready means the credential-free stderr bind line plus the exclusive launch file; the health call then sends the header. Use that in `scripts/serve-security-check.sh` too.
+
+**Printed host.** `localhost` binds only IPv4 `127.0.0.1`. A `localhost` launch URL often dials `::1`, so the UI never loads. Print `http://127.0.0.1:P/` or `http://[::1]:P/` from the socket actually bound. Accept a `localhost` Host only on a connection that reached that socket.
+
+**One path.** `api.rs` decodes `uri.path()` before classification. Classifying a raw path and dispatching a normalized one lets `/ui/../api/...` or a once-encoded API prefix miss the gate. One decoder percent-decodes, rejects bad UTF-8, resolves dot segments, and feeds admission and `api::handle`. Tests must cover `/api`, `/api/`, `/apifoo`, and encoded dot segments.
+
+**Same-site loads.** Browsers treat another port on the same loopback host as `same-site`. Rejecting every `same-site` value blocks an ordinary link to the UI. Allow it only for public GET/HEAD with mode `navigate` and dest `document`, and allow `none` for a typed public navigation. API, events, assets, and writes still reject `same-site`.
+
+**Origin form.** Host case-folding plus a byte-for-byte Origin makes `Host: LocalHost:P` and browser Origin `http://localhost:P` a false 403. The allowed Origin is lowercase `http`, bracketed IPv6, and the explicit port from `local_addr()`.
+
+**Launch file.** A parent symlink or create-then-chmod can place the fragment URL outside the private directory. Open the parent with `O_NOFOLLOW|O_DIRECTORY`, create the file with `O_CREAT|O_EXCL|O_NOFOLLOW` and mode 0600, and unlink only that inode on failure or clean shutdown.
+
+**Arm order.** Middleware inside the fallback leaves `get(events)` and the Bytes wrapper outside the gate, and a direct `api::handle` test stays green. Admission is the outermost layer. Accept only after policy exists. If launch output fails, drop the socket and join the watcher. Zero-call cases, including an oversized body with a bad credential, go through that router.
+
+**Live statuses.** The gates run 421, then 403, then 401, then 415. One “denied” bucket hides a commit followed by a later rejection. On the new binary, change one factor at a time: bad Host on health → 421; foreign Origin on a JSON create that otherwise has a valid token → 403; a listing with a valid Host and no token → 401. Bare `main` stays the seed each time. One authorized JSON create returns 201 and exactly one child whose tree contains the issue. The isolated config allows `file` only for that bare repo. Print method, route template, status, and ref movement.
+
+**Client.** `main.ts:5` and `App.svelte` both read the hash, and `client.ts` keys headers off the body. The first line of `main.ts` claims only `#bn-token=` and leaves a heading fragment. JSON, SSE, and image loads share one helper: app origin, `/api`, `redirect: "error"`, `credentials: "omit"`, and `Content-Type` by write method. The secret has no `Eq`, `Debug`, or `Display`. Entropy failure is an injected fill error.
