@@ -175,7 +175,7 @@ impl Server {
     }
     fn raw(&self,method:&str,path:&str,headers:&str,body:&str)->(u16,String,String){
         let mut stream = TcpStream::connect(self.address).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
         write!(stream,"{method} {path} HTTP/1.1\r\n{headers}Connection: close\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
         let mut response = String::new();
         stream.read_to_string(&mut response).unwrap();

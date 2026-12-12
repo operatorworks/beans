@@ -18,7 +18,7 @@ struct RenderState {
 }
 comrak::create_formatter!(NativeFormatter<RenderState>, {
     NodeValue::Image(ref link) => |context, node, entering| {
-        if !link.url.starts_with("/api/assets/") {
+        if !is_asset_url(&link.url) {
             return comrak::html::format_node_default(context, node, entering);
         }
         if entering {
@@ -109,6 +109,19 @@ fn href(note: &Note) -> String {
             encode(String::from_utf8_lossy(&note.graph.path).trim_end_matches(".md"))
         ),
     }
+}
+/// True for an `/api/assets/` URL whose path has no `.`/`..` segments, literal or
+/// percent-encoded, so authored image URLs cannot point the authenticated UI
+/// loader at other `/api/` routes.
+fn is_asset_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("/api/assets/") else {
+        return false;
+    };
+    let path = rest.split('#').next().unwrap_or(rest);
+    !path.split('/').any(|segment| {
+        let decoded = segment.replace("%2e", ".").replace("%2E", ".");
+        decoded == "." || decoded == ".."
+    })
 }
 fn asset_url(asset: &str, fragment: &str) -> String {
     let mut url = format!("/api/assets/{}", encode(asset));

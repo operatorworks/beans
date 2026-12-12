@@ -234,7 +234,15 @@ export class ApiClient {
     if (!token) throw new Error('Open the current launch URL')
     const response = await this.fetcher(url.pathname + url.search, {
       ...init, credentials: 'omit', redirect: 'error',
-      headers: { ...init.headers, 'X-Bn-Token': token },
+      headers: (() => {
+        // Keep plain-object headers as objects; normalize Headers/tuples.
+        if (init.headers instanceof Headers || Array.isArray(init.headers)) {
+          const headers = new Headers(init.headers)
+          headers.set('X-Bn-Token', token)
+          return headers
+        }
+        return { ...init.headers, 'X-Bn-Token': token }
+      })(),
     })
     if (response.status === 401) rejectCredential(token)
     return response

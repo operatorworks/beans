@@ -396,3 +396,15 @@ fn real_http_inline_ast_keeps_heading_anchors_attributes_and_authored_marker_lit
     assert_eq!(toc[1]["id"], "tagged-project-1");
     assert_eq!(toc[2]["id"], "tagged-project-2");
 }
+
+#[test]
+fn authored_asset_urls_with_dot_segments_do_not_get_authenticated_loading() {
+    let f = Fixture::new();
+    let app = f.app();
+    let index = app.index.read().unwrap();
+    let source = "![a](/api/assets/../events)\n\n![b](/api/assets/%2e%2e/health)\n\n![c](/api/assets/docs/img.png#x)\n";
+    let html = beans::markdown::render(source, &index, "projects/p/docs/features.md").html;
+    assert!(!html.contains("data-bn-src=\"/api/assets/.."), "{html}");
+    assert!(!html.contains("data-bn-src=\"/api/assets/%2e"), "{html}");
+    assert!(html.contains("data-bn-src=\"/api/assets/docs/img.png#x\""), "{html}");
+}

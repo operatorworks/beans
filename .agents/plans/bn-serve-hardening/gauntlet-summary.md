@@ -51,3 +51,27 @@ Opus completed five review reports via the Claude subscription CLI. Returned met
 
 - **Grok — PENDING.** The stock Cursor seat requested `grok-4.7-high` with the sandbox enabled and exited with `bwrap: setting up uid map: Permission denied`. It produced no review report. The other seats continued under the requested exception.
 - **Sonnet — BLOCKED.** The runner rejects `--seats sonnet` and its Claude model allowlist accepts only Opus models. The requested second pass has no report. No seat substitution was made.
+
+## Tier correction and second pass (pass 2 of 2)
+
+This is an auth/security change, so it is reviewed at the large/risky tier: two full passes with Opus, Sol and Grok. The Sonnet second pass mentioned above does not apply at this tier and is dropped. Pass 2 ran the stock, unmodified `review_panel.py` with `--seats opus,sol,grok` on the final tree at `cc44550`, split into two units: (A) server, launch, admission, Markdown rendering and Rust tests; (B) UI client, session, events, images, navigation and docs. An earlier attempt at pass 2 sent packets that held only the header, so its results were discarded and the pass was rerun with the full diffs.
+
+| Unit | Opus | Sol | Grok |
+| --- | --- | --- | --- |
+| A. Server and rendering | Completed, 2 minor findings | Completed, 1 important and 1 minor finding | **PENDING**: `bwrap: setting up uid map: Permission denied` |
+| B. UI and docs | Completed, 3 minor findings | Completed, 3 minor findings | **PENDING**: `bwrap: setting up uid map: Permission denied` |
+
+Grok is PENDING for every unit in both passes. The sandbox was not disabled and no seat was substituted. The gauntlet is therefore incomplete and this change is not self-mergeable.
+
+| Seat | Pass 2 finding | Disposition |
+| --- | --- | --- |
+| Opus A | Authored `![x](/api/assets/../events)` or `%2e%2e` URLs were emitted as `data-bn-src`, so the UI would attach the launch token to other `/api/` GETs. | **Fixed.** `data-bn-src` is emitted only for `/api/assets/` paths without `.`/`..` segments, literal or percent-encoded. Regression test added. |
+| Opus A | The shared native test client read timeout dropped from 10 s to 3 s, which risks flakiness. | **Fixed.** Restored to 10 s. |
+| Sol A | A bind mount of a private hub subdirectory could let `--launch-url-file` write the credential inside the hub worktree. | **Deferred.** This needs local mount privileges and is outside the threat model of a browser attacker. Tracked as a follow-up. |
+| Sol A | `![Detail](diagram.svg#layer:detail)` skips asset resolution because the fragment contains a colon. | **Declined.** The colon guard predates this change and is unchanged. |
+| Opus B | The README said the Vite dev server previews the UI shell. | **Fixed.** The wording now says it only shows the launch-required notice. |
+| Opus B | An invalid `#bn-token=` fragment cleared the stored credential. | **Fixed.** An invalid supplied fragment keeps a valid stored credential. |
+| Opus B | Image MIME matching fails when the type has parameters. | **Declined.** The asset handler emits bare image MIME types with no parameters. |
+| Sol B | A stale document's 401 could delete a rotated token from tab storage. | **Fixed.** The stored token is removed only if it equals the rejected token. |
+| Sol B | `transport` dropped headers passed as a `Headers` instance. | **Fixed.** `Headers` and tuple inputs are normalized. Internal callers pass plain objects. |
+| Sol B | The late-image test could pass vacuously. | **Noted.** This is test strength only, with no behavior defect. Left as is. |
