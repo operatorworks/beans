@@ -14,7 +14,7 @@ fn arg(name: &'static str) -> Arg {
 }
 pub fn command() -> Command {
     let root = Command::new("bn")
-        .version(env!("BN_VERSION"))
+        .version(crate::VERSION)
         .about("Git-backed issue tracker and wiki")
         .arg_required_else_help(true);
     let root = root
@@ -99,8 +99,8 @@ pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
     // These commands need no hub.
     match name {
         name if super::is_binary_identity(name) => {
-            let version = env!("BN_VERSION");
-            let kind = env!("BN_UI_KIND");
+            let version = crate::VERSION;
+            let kind = crate::UI_KIND;
             if name == "capabilities" {
                 println!(
                     "{}",
@@ -263,21 +263,9 @@ fn execute_configured(
                 ..Default::default()
             },
         )?;
-        use crate::vault::ProjectSource;
-        let (project, source) = match resolved.project_source {
-            ProjectSource::HubWide | ProjectSource::Candidate => {
-                (String::new(), ProjectSource::HubWide)
-            }
-            source => (
-                String::from_utf8(resolved.project)
-                    .map_err(|_| Error::new("selected project name is not UTF-8".into()))?,
-                source,
-            ),
-        };
         return crate::server::run(
             hub,
-            project,
-            source,
+            resolved,
             &value(sub, "host"),
             &value(sub, "port"),
             sub.get_one::<std::path::PathBuf>("launch-url-file")

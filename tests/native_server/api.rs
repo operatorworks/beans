@@ -792,7 +792,7 @@ fn native_http_git_deadline_hook_failure_and_cli_lock_share_state() {
     .unwrap();
     hub.executor.policy.lock_timeout = Duration::from_millis(80);
     hub.executor.policy.command_timeout = Duration::from_millis(150);
-    let s = Server::with_app(App::new(hub, "p".into(), beans::vault::ProjectSource::Flag).unwrap());
+    let s = Server::with_app(App::new(hub, "p".into()).unwrap());
     let alias = f.root.join("alias");
     std::os::unix::fs::symlink(&f.hub, &alias).unwrap();
     let cli_hub = Hub::new(
@@ -868,8 +868,7 @@ fn real_cli_and_http_writers_wait_then_preserve_both_notes() {
     )
     .unwrap();
     hub.executor.policy.lock_timeout = Duration::from_secs(2);
-    let server =
-        Server::with_app(App::new(hub, "p".into(), beans::vault::ProjectSource::Flag).unwrap());
+    let server = Server::with_app(App::new(hub, "p".into()).unwrap());
     let entered = f.root.join("entered");
     let release = f.root.join("release");
     let overlap = f.root.join("overlap");

@@ -109,7 +109,7 @@ pub fn handle(app: &App, method: &Method, uri: &Uri, path: &str, body: &[u8]) ->
     match parts.as_slice() {
         ["api","health"] => {
             let status = app.hub.status().unwrap_or_else(|_|json!({}));
-            json_response(json!({"status":"ok","version":env!("BN_VERSION"),"ui_kind":env!("BN_UI_KIND"),"hub":app.hub.dir,"project":app.project,"project_source":app.project_source,"ahead":status["ahead"].as_u64().unwrap_or(0),"behind":status["behind"].as_u64().unwrap_or(0)}))
+            json_response(json!({"status":"ok","version":crate::VERSION,"ui_kind":crate::UI_KIND,"hub":app.hub.dir,"project":app.project,"project_source":app.project_source,"ahead":status["ahead"].as_u64().unwrap_or(0),"behind":status["behind"].as_u64().unwrap_or(0)}))
         }
         ["api","projects"] => json_response(index.projects.values().map(|p| {
             let notes = index.project_issues(&p.name,true);

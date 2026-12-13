@@ -9,7 +9,7 @@ mod wire;
 use crate::{
     domain::frontmatter::Error,
     gitops::Hub,
-    vault::{Index, LoadOptions, ProjectSource},
+    vault::{Index, LoadOptions, ProjectSource, Resolved},
 };
 use axum::{
     Router,
@@ -37,8 +37,8 @@ pub type IssueWriter =
 pub struct App {
     pub write_issue: IssueWriter,
     pub hub: Hub,
-    pub project: String,
-    pub project_source: ProjectSource,
+    project: String,
+    project_source: ProjectSource,
     pub index: RwLock<Index>,
     pub reload: watch::Sender<u64>,
     pub shutdown: watch::Sender<bool>,
@@ -46,7 +46,27 @@ pub struct App {
     refresh_lock: std::sync::Mutex<()>,
 }
 impl App {
-    pub fn new(
+    pub fn new(hub: Hub, project: String) -> Result<Arc<Self>, Error> {
+        let source = if project.is_empty() {
+            ProjectSource::HubWide
+        } else {
+            ProjectSource::Flag
+        };
+        Self::with_project(hub, project, source)
+    }
+
+    fn from_resolution(hub: Hub, resolved: Resolved) -> Result<Arc<Self>, Error> {
+        match resolved.project_source {
+            ProjectSource::HubWide | ProjectSource::Candidate => Self::new(hub, String::new()),
+            source => {
+                let name = String::from_utf8(resolved.project)
+                    .map_err(|_| Error::new("selected project name is not UTF-8".into()))?;
+                Self::with_project(hub, name, source)
+            }
+        }
+    }
+
+    fn with_project(
         hub: Hub,
         project: String,
         project_source: ProjectSource,
@@ -219,10 +239,9 @@ pub fn watcher(app: Arc<App>, stop: Arc<AtomicBool>) -> Result<std::thread::Join
         }
     }))
 }
-pub fn run(
+pub(crate) fn run(
     hub: Hub,
-    project: String,
-    project_source: ProjectSource,
+    resolved: Resolved,
     host: &str,
     port: &str,
     output: Option<&std::path::Path>,
@@ -235,7 +254,7 @@ pub fn run(
             "the hub must be the Git worktree root for launch-file delivery".into(),
         ));
     }
-    let app = App::new(hub, project, project_source)?;
+    let app = App::from_resolution(hub, resolved)?;
     tokio::runtime::Runtime::new()
         .map_err(|e| Error::new(e.to_string()))?
         .block_on(async {

@@ -83,7 +83,12 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         &occupied.local_addr().unwrap().port().to_string(),
         "address already in use",
     );
-    for (signal, flag, project) in [(libc::SIGINT, None, "q"), (libc::SIGTERM, Some("p"), "p")] {
+    git(&f.root, &["init", "-q"]);
+    for (signal, env_project, flag, project, source) in [
+        (libc::SIGINT, "q", None, "q", "environment"),
+        (libc::SIGTERM, "q", Some("p"), "p", "flag"),
+        (libc::SIGTERM, "", None, "", "hub_wide"),
+    ] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         drop(listener);
@@ -91,7 +96,7 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         let out = f.root.join("serve.out");
         let mut child = Command::new(env!("CARGO_BIN_EXE_bn"))
             .env("BN_NO_UPDATE_CHECK", "1")
-            .env("BEANS_PROJECT", "q")
+            .env("BEANS_PROJECT", env_project)
             .args(flag.into_iter().flat_map(|p| ["--project", p]))
             .args([
                 "--hub",
@@ -137,14 +142,7 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         let (_, body) = reply.split_once("\r\n\r\n").unwrap();
         let health: Value = serde_json::from_str(body).unwrap();
         assert_eq!(health["project"], project);
-        assert_eq!(
-            health["project_source"],
-            if flag.is_some() {
-                "flag"
-            } else {
-                "environment"
-            }
-        );
+        assert_eq!(health["project_source"], source);
         write!(
             stream,
             "GET /api/events HTTP/1.1\r\nHost: {address}\r\nX-Bn-Token: {token}\r\n\r\n"
