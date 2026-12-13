@@ -4,7 +4,12 @@ use super::*;
 fn real_http_mutations_share_cli_files_and_git_history() {
     let f = Fixture::new();
     let s = Server::new(&f);
-    assert_eq!(s.ok("/api/health")["status"], "ok");
+    let health = s.ok("/api/health");
+    let binary = f.cli(&["capabilities"]);
+    assert_eq!(health["status"], "ok");
+    assert_eq!(health["project"], "p");
+    assert_eq!(health["version"], binary["version"]);
+    assert_eq!(health["ui_kind"], binary["ui_kind"]);
     assert_eq!(s.ok("/api/projects")[0]["counts"]["open"], 2);
     assert_eq!(s.ok("/api/projects/p/ready").as_array().unwrap().len(), 1);
     let (code,created)=s.json("POST","/api/projects/p/issues",json!({"title":"Created through HTTP","priority":0,"description":"HTTP description","labels":["web"],"blocked_by":["p-bbbb"]}));

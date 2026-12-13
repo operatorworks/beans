@@ -254,9 +254,24 @@ fn execute_configured(
     }
     paths::check_hub(&paths)?;
     if name == "serve" {
+        let resolved = crate::vault::resolve(
+            &hub.dir,
+            crate::vault::ResolveOptions {
+                flag_project: value(&m, "project").as_bytes(),
+                all_projects: true,
+                git: Some(&resolver),
+                ..Default::default()
+            },
+        )?;
+        let project = if resolved.notice.is_empty() {
+            String::from_utf8(resolved.project)
+                .map_err(|_| Error::new("selected project name is not UTF-8".into()))?
+        } else {
+            String::new()
+        };
         return crate::server::run(
             hub,
-            value(&m, "project"),
+            project,
             &value(sub, "host"),
             &value(sub, "port"),
             sub.get_one::<std::path::PathBuf>("launch-url-file")

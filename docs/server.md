@@ -43,7 +43,7 @@ Read routes accept GET and HEAD. Project selectors use `project=NAME` or the ser
 
 | Route | Behavior and filters |
 | --- | --- |
-| `/api/health` | Hub/project identity and ahead/behind counts |
+| `/api/health` | Hub, selected project, build version, ui_kind and ahead/behind counts |
 | `/api/projects` | Project configuration, workflow and status counts |
 | `/api/projects/:project/issues` | Issues; `archived`, `status`, `type`, `label`, `q` |
 | `/api/projects/:project/ready` | Work whose configured status and blockers make it ready |
@@ -115,3 +115,5 @@ Permanent native HTTP tests use actual localhost requests and real Git effects t
 [Git write coordination](git-coordination.md) describes the lock shared with CLI
 writers and request-correlated diagnostic timings. Error categories survive
 context wrappers; runtime Git failures are not validation errors.
+
+Serve selects a project from the global `--project` flag, then `BEANS_PROJECT`, then the current repository. An unlinked directory opens a hub-wide view and health reports an empty project. Invalid explicit selections and ambiguous links stop startup. A binary missing its embedded index returns HTTP 503 for UI navigation.

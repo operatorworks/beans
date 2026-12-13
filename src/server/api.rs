@@ -90,15 +90,10 @@ pub fn handle(app: &App, method: &Method, uri: &Uri, path: &str, body: &[u8]) ->
         {
             return error(404, "not_found", "asset not found");
         }
-        return files::response(
-            "index.html",
-            ASSETS
-                .iter()
-                .find(|(n, _)| *n == "index.html")
-                .unwrap()
-                .1
-                .to_vec(),
-        );
+        return match ASSETS.iter().find(|(name, _)| *name == "index.html") {
+            Some((name, bytes)) => files::response(name, bytes.to_vec()),
+            None => error(503, "ui_unavailable", "embedded UI entry is missing"),
+        };
     }
     let parts: Vec<_> = path.trim_start_matches('/').split('/').collect();
     if !get {
@@ -112,7 +107,7 @@ pub fn handle(app: &App, method: &Method, uri: &Uri, path: &str, body: &[u8]) ->
     match parts.as_slice() {
         ["api","health"] => {
             let status = app.hub.status().unwrap_or_else(|_|json!({}));
-            json_response(json!({"status":"ok","hub":app.hub.dir,"project":app.project,"ahead":status["ahead"].as_u64().unwrap_or(0),"behind":status["behind"].as_u64().unwrap_or(0)}))
+            json_response(json!({"status":"ok","version":env!("BN_VERSION"),"ui_kind":env!("BN_UI_KIND"),"hub":app.hub.dir,"project":app.project,"ahead":status["ahead"].as_u64().unwrap_or(0),"behind":status["behind"].as_u64().unwrap_or(0)}))
         }
         ["api","projects"] => json_response(index.projects.values().map(|p| {
             let notes = index.project_issues(&p.name,true);
