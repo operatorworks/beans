@@ -37,7 +37,7 @@ pub fn embedded_ui_kind(root: &Path) -> &'static str {
             .unwrap_or(path);
         if path.contains([':', '\\'])
             || path.split('/').any(|part| matches!(part, "" | "." | ".."))
-            || !root.join(path).is_file()
+            || !fs::metadata(root.join(path)).is_ok_and(|asset| asset.is_file() && asset.len() > 0)
         {
             return "incomplete";
         }

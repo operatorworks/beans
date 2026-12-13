@@ -7,7 +7,7 @@ fn classifies_embedded_entry_urls() {
     for dir in ["assets", "cdn.example/assets"] {
         let dir = root.join(dir);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("app.js"), "").unwrap();
+        std::fs::write(dir.join("app.js"), "export {}").unwrap();
     }
     assert_eq!(ui_kind::embedded_ui_kind(&root), "incomplete");
     std::fs::write(
@@ -44,5 +44,12 @@ fn classifies_embedded_entry_urls() {
         std::fs::write(root.join("index.html"), html).unwrap();
         assert_eq!(ui_kind::embedded_ui_kind(&root), expected, "{html}");
     }
+    std::fs::write(
+        root.join("index.html"),
+        r#"<script src="/assets/app.js"></script>"#,
+    )
+    .unwrap();
+    std::fs::write(root.join("assets/app.js"), "").unwrap();
+    assert_eq!(ui_kind::embedded_ui_kind(&root), "incomplete");
     std::fs::remove_dir_all(root).unwrap();
 }

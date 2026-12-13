@@ -157,8 +157,9 @@ without GitHub releases.
 
 ## Automatic CLI update notices
 
-Every CLI invocation checks the local update cache before executing, including
-help, version, and unknown commands. A check older than one hour refreshes the
+Successful `bn capabilities`, `bn version`, and explicit help skip the local
+update cache. Other invocations check it, including bare `bn`, root
+`bn --version`, and unknown commands. A check older than one hour refreshes the
 latest release manifest. The first command after expiry can spend up to one
 second checking. The command continues if the network, curl, manifest, or cache
 is unavailable. Failed attempts also receive the one-hour TTL.

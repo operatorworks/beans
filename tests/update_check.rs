@@ -127,6 +127,14 @@ fn stalled_curl_is_killed_and_failure_has_the_same_hourly_ttl() {
 fn binary_identity_is_available_before_configuration_or_update_checks() {
     let tree = Temp::new();
     let home = tree.path().join("absent");
+    for args in [
+        &["--help"][..],
+        &["capabilities", "--help"],
+        &["help", "serve"],
+    ] {
+        assert!(command(&home, "file:///nonexistent", args).status.success());
+        assert!(!home.exists());
+    }
     for name in ["capabilities", "version"] {
         let out = command(
             &home,

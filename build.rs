@@ -1,5 +1,5 @@
 use std::{env, fs, path::Path};
-fn walk(root: &Path, dir: &Path, out: &mut String) {
+fn walk(root: &Path, dir: &Path, snapshot: &Path, out: &mut String) {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) if dir == root && error.kind() == std::io::ErrorKind::NotFound => return,
@@ -9,14 +9,14 @@ fn walk(root: &Path, dir: &Path, out: &mut String) {
     entries.sort();
     for p in entries {
         if p.is_dir() {
-            walk(root, &p, out);
+            walk(root, &p, snapshot, out);
         } else if p.is_file() {
             println!("cargo:rerun-if-changed={}", p.display());
             let name = p.strip_prefix(root).unwrap().to_str().unwrap();
-            out.push_str(&format!(
-                "({name:?}, include_bytes!({:?})),\n",
-                fs::canonicalize(&p).unwrap()
-            ));
+            let copy = snapshot.join(name);
+            fs::create_dir_all(copy.parent().unwrap()).unwrap();
+            fs::copy(&p, &copy).unwrap();
+            out.push_str(&format!("({name:?}, include_bytes!({:?})),\n", copy));
         }
     }
 }
@@ -24,10 +24,6 @@ fn walk(root: &Path, dir: &Path, out: &mut String) {
 mod ui_kind;
 
 fn main() {
-    println!(
-        "cargo:rustc-env=BN_UI_KIND={}",
-        ui_kind::embedded_ui_kind(Path::new("ui/dist"))
-    );
     println!("cargo:rerun-if-changed=ui/dist");
     println!("cargo:rerun-if-changed=build_support");
     println!("cargo:rerun-if-changed=src");
@@ -55,13 +51,19 @@ fn main() {
     }
     println!("cargo:rerun-if-env-changed=BN_VERSION");
     let mut out = String::from("pub static ASSETS: &[(&str, &[u8])] = &[\n");
-    walk(Path::new("ui/dist"), Path::new("ui/dist"), &mut out);
+    let output = std::path::PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let snapshot = output.join("embedded-ui");
+    if snapshot.exists() {
+        fs::remove_dir_all(&snapshot).unwrap();
+    }
+    let root = Path::new("ui/dist");
+    walk(root, root, &snapshot, &mut out);
+    println!(
+        "cargo:rustc-env=BN_UI_KIND={}",
+        ui_kind::embedded_ui_kind(&snapshot)
+    );
     out.push_str("];\n");
-    fs::write(
-        Path::new(&env::var("OUT_DIR").unwrap()).join("assets.rs"),
-        out,
-    )
-    .unwrap();
+    fs::write(output.join("assets.rs"), out).unwrap();
     let version = env::var("BN_VERSION")
         .ok()
         .filter(|s| !s.trim().is_empty())
