@@ -57,6 +57,11 @@ impl App {
                 .map(Into::into),
         };
         let index = Index::load_snapshot(&hub.dir, options.clone())?;
+        if !project.is_empty() && !index.projects.contains_key(project.as_bytes()) {
+            return Err(Error::new(format!(
+                "selected project {project} is absent from the hub snapshot"
+            )));
+        }
         let (reload, _) = watch::channel(0);
         let (shutdown, _) = watch::channel(false);
         Ok(Arc::new(Self {

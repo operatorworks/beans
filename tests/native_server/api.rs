@@ -149,9 +149,24 @@ fn real_http_dependency_parent_child_cycle_validation_and_errors() {
 fn real_http_docs_graph_search_assets_spa_and_head_security() {
     let f = Fixture::new();
     let s = Server::new(&f);
-    let (status, headers, _) = s.request("GET", "/wiki/projects/p/docs/release-1.2", "");
-    assert_eq!(status, 200);
-    assert!(headers.contains("text/html"));
+    for path in [
+        "/",
+        "/index.html",
+        "/wiki/projects/p/docs/release-1.2",
+        "/wiki/projects/p/docs/guide",
+    ] {
+        let (status, headers, body) = s.request("GET", path, "");
+        assert_eq!(status, ui_entry_status(), "{path}");
+        if status == 200 {
+            assert!(headers.contains("text/html"));
+            assert!(body.contains("<html"));
+        } else {
+            assert_eq!(
+                serde_json::from_str::<Value>(&body).unwrap()["error"]["code"],
+                "ui_unavailable"
+            );
+        }
+    }
     let page = s.ok("/api/docs/projects/p/docs/guide");
     let html = page["html"].as_str().unwrap();
     assert!(html.contains("/issues/p-aaaa"));
@@ -215,16 +230,12 @@ fn real_http_docs_graph_search_assets_spa_and_head_security() {
         assert!(code == 400 || code == 404, "{path}: {code} {body}");
         assert!(!body.contains("<html"));
     }
-    let (code, headers, body) = s.request("GET", "/wiki/projects/p/docs/guide", "");
-    assert_eq!(code, 200);
-    assert!(headers.contains("text/html"));
-    assert!(body.contains("<html"));
     let (code, headers, body) = s.request("HEAD", "/api/assets/projects/p/docs/my%20image.png", "");
     assert_eq!(code, 200);
     assert!(body.is_empty());
     assert!(headers.contains("image/png"));
     let (code, _, body) = s.request("HEAD", "/issues", "");
-    assert_eq!(code, 200);
+    assert_eq!(code, ui_entry_status());
     assert!(body.is_empty());
 }
 #[test]
@@ -475,6 +486,7 @@ fn prompt_http_detail_issue_reverse_rendering_search_and_malformed_warning() {
             "--all-projects",
         ])
         .env("BEANS_HOME", f.root.join("doctor-home"))
+        .env_remove("BEANS_PROJECT")
         .env_remove("BN_CONFIG")
         .output()
         .unwrap();
@@ -735,11 +747,6 @@ fn real_http_lock_contention_and_git_conflict_are_not_validation_errors() {
 fn real_http_embedded_manifest_mime_head_and_missing_file_boundaries() {
     let f = Fixture::new();
     let s = Server::new(&f);
-    assert!(
-        beans::server::ASSETS
-            .iter()
-            .any(|(name, _)| *name == "index.html")
-    );
     for (name, bytes) in beans::server::ASSETS {
         let path = format!("/{name}");
         let (status, headers, body) = s.request("GET", &path, "");

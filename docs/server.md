@@ -39,7 +39,7 @@ SIGINT and SIGTERM drain HTTP and remove the launch file. SIGHUP retains its inh
 
 ## HTTP routes and wire values
 
-Read routes accept GET and HEAD. Project selectors use `project=NAME` or the server's selected `--project`; `_all` selects all projects in project paths or query selectors.
+Read routes accept GET and HEAD. Project selectors use `project=NAME` or the project selected at server startup; `_all` selects all projects in project paths or query selectors.
 
 | Route | Behavior and filters |
 | --- | --- |

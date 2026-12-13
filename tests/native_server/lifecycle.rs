@@ -39,6 +39,7 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
     let rejects_startup = |hub: &Path, port: &str, message: &str| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_bn"))
             .env("BN_NO_UPDATE_CHECK", "1")
+            .env_remove("BEANS_PROJECT")
             .env("BEANS_HOME", f.root.join("home"))
             .current_dir(&f.root)
             .arg("--hub")

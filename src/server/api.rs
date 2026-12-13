@@ -86,7 +86,9 @@ pub fn handle(app: &App, method: &Method, uri: &Uri, path: &str, body: &[u8]) ->
             matches!(route, "issues" | "wiki" | "plans" | "requests" | "prompts")
         });
         if name.starts_with("assets/")
-            || (!detail_route && name.rsplit('/').next().is_some_and(|n| n.contains('.')))
+            || (name != "index.html"
+                && !detail_route
+                && name.rsplit('/').next().is_some_and(|n| n.contains('.')))
         {
             return error(404, "not_found", "asset not found");
         }
