@@ -39,23 +39,26 @@ impl Releases {
     fn new(latest: &str) -> Option<Self> {
         Self::installed_at("install/bn", latest)
     }
+    fn copied(relative: &str) -> Self {
+        let sandbox = Sandbox::new();
+        let root = fs::canonicalize(&sandbox.0).unwrap();
+        let bn = root.join(relative);
+        fs::create_dir_all(bn.parent().unwrap()).unwrap();
+        fs::copy(env!("CARGO_BIN_EXE_bn"), &bn).unwrap();
+        Self {
+            original: fs::read(&bn).unwrap(),
+            _sandbox: sandbox,
+            root,
+            bn,
+        }
+    }
     fn installed_at(relative: &str, latest: &str) -> Option<Self> {
         if Command::new("curl").arg("--version").output().is_err() {
             assert!(std::env::var_os("CI").is_none(), "CI must provide curl");
             eprintln!("skipping: curl is not on PATH");
             return None;
         }
-        let sandbox = Sandbox::new();
-        let root = fs::canonicalize(&sandbox.0).unwrap();
-        let bn = root.join(relative);
-        fs::create_dir_all(bn.parent().unwrap()).unwrap();
-        fs::copy(env!("CARGO_BIN_EXE_bn"), &bn).unwrap();
-        let releases = Self {
-            original: fs::read(&bn).unwrap(),
-            _sandbox: sandbox,
-            root,
-            bn,
-        };
+        let releases = Self::copied(relative);
         let manifest = releases.publish(latest, &script(latest));
         let dir = releases.dir("latest/download");
         fs::create_dir_all(&dir).unwrap();
@@ -160,12 +163,31 @@ fn upgrade_version_installs_the_pinned_release() {
         return;
     };
     r.publish("v9.9.8", &script("v9.9.8"));
-    let out = r.run(&["upgrade", "--version", "v9.9.8"]);
+    let check = r.run(&["upgrade", "--version", "v9.9.8", "--check", "--json"]);
+    assert!(check.status.success(), "{}", stderr(&check));
+    let report: serde_json::Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(report["latest"], "v9.9.8");
+    assert_eq!(report["upgraded"], false);
+    assert!(r.unchanged());
+    let out = r.run(&["upgrade", "--version", "v9.9.8", "--json"]);
     assert!(out.status.success(), "{}", stderr(&out));
-    // The root `--version` banner would print `bn <BN_VERSION>` and install nothing.
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(!stdout.starts_with("bn "), "{stdout}");
-    assert_eq!(fs::read_to_string(&r.bn).unwrap(), script("v9.9.8"));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["upgraded"], true);
+    assert_eq!(report["latest"], "v9.9.8");
+    assert_eq!(report["target"], target());
+    assert_eq!(report["path"], r.bn.to_str().unwrap());
+    assert_eq!(
+        fs::read(&r.bn).unwrap(),
+        fs::read(r.asset("v9.9.8")).unwrap()
+    );
+    assert_eq!(
+        fs::metadata(&r.bn).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+    assert!(r.temps().is_empty());
+    let banner = output(Command::new(&r.bn).arg("--version"));
+    assert!(banner.status.success());
+    assert_eq!(banner.stdout, b"bn v9.9.8\n");
     let Some(r) = Releases::new("v9.9.9") else {
         return;
     };
@@ -294,4 +316,45 @@ fn upgrade_is_documented_and_update_still_edits_issues() {
     );
     assert!(!update.contains("release"), "{update}");
     assert!(s.ok(&["upgrade", "--help"]).contains("--version <tag>"));
+}
+
+#[test]
+fn upgrade_default_source_with_unset_and_empty_override() {
+    let r = Releases::copied("install/bn");
+    let shim = r.root.join("shim");
+    fs::create_dir(&shim).unwrap();
+    let curl = shim.join("curl");
+    fs::write(
+        &curl,
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$REQUEST_LOG\"\nexit 22\n",
+    )
+    .unwrap();
+    fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
+    let log = r.root.join("requests");
+    for empty in [false, true] {
+        if log.exists() {
+            fs::remove_file(&log).unwrap();
+        }
+        let mut command = r.command(&r.base(), &["upgrade", "--check", "--json"]);
+        command.env("PATH", &shim).env("REQUEST_LOG", &log);
+        if empty {
+            command.env("BN_RELEASE_BASE_URL", "");
+        } else {
+            command.env_remove("BN_RELEASE_BASE_URL");
+        }
+        failed(&output(&mut command));
+        let requests = fs::read_to_string(&log).unwrap();
+        assert!(requests.lines().any(|s| s == "https://github.com/operatorworks/beans/releases/latest/download/bn-manifest.json"), "{requests}");
+        assert!(r.unchanged());
+    }
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+    fs::remove_file(&log).unwrap();
+    let mut command = r.command(&r.base(), &["upgrade", "--check", "--json"]);
+    command.env("PATH", &shim).env("REQUEST_LOG", &log).env(
+        "BN_RELEASE_BASE_URL",
+        OsString::from_vec(b"file:///invalid/\xff".to_vec()),
+    );
+    assert!(failed(&output(&mut command)).contains("BN_RELEASE_BASE_URL"));
+    assert!(!log.exists());
+    assert!(r.unchanged());
 }

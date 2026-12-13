@@ -199,6 +199,31 @@ jobs:
           cp -f distribution/install.sh release/install.sh
           ls -l release
           cat release/bn-manifest.json
+      - name: Require matching release origins and asset URLs
+        run: |
+          python3 -S - <<'PYTHON'
+          import hashlib, json, os, re
+          from pathlib import Path
+          base = "https://github.com/operatorworks/beans/releases"
+          assert base == f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases"
+          rust = Path('src/upgrade/mod.rs').read_text()
+          installer = Path('distribution/install.sh').read_text()
+          rust_default = re.search(r'DEFAULT_BASE_URL:\s*&str\s*=\s*"([^"]+)"', rust)
+          installer_default = re.search(r"""^[ \t]*default_base=(["'])(.*?)\1(?:[ \t]+#.*)?[ \t]*$""", installer, re.M)
+          assert rust_default and rust_default.group(1) == base, 'Rust release default differs'
+          assert installer_default and installer_default.group(2) == base, 'Installer release default differs'
+          manifest = json.loads(Path('release/bn-manifest.json').read_text())
+          targets = {'linux-x86_64', 'linux-aarch64', 'macos-x86_64', 'macos-aarch64'}
+          assert type(manifest['schema']) is int and manifest['schema'] == 1
+          assert set(manifest['sha256']) == targets
+          assert set(manifest['assets']) == targets
+          assert all(hashlib.sha256(Path(f'release/bn-{target}').read_bytes()).hexdigest() == digest
+                     for target, digest in manifest['sha256'].items())
+          assert manifest['tag'] == os.environ['BN_VERSION']
+          assert manifest['version'] == manifest['tag'][1:]
+          assert all(url == f"{base}/download/{manifest['tag']}/bn-{target}"
+                     for target, url in manifest['assets'].items())
+          PYTHON
       - uses: actions/upload-artifact@v7
         with:
           name: release-assets
@@ -276,7 +301,9 @@ jobs:
           [ "$($EXEC "$BN" --version)" = "bn $BN_VERSION" ]
       - name: Upgrade the installed binary in place
         run: |
-          $EXEC "$BN" upgrade --version "$BN_VERSION" --force
+          result=$($EXEC "$BN" upgrade --version "$BN_VERSION" --force --json)
+          jq -e --arg tag "$BN_VERSION" --arg target "${{ matrix.name }}" --arg path "$(cd "$(dirname "$BN")" && pwd -P)/bn" \
+            '.upgraded == true and .latest == $tag and .target == $target and .path == $path' <<<"$result"
           [ "$($EXEC "$BN" --version)" = "bn $BN_VERSION" ]
       - name: Serve the embedded UI
         run: $EXEC sh distribution/serve-check.sh "$BN"
@@ -311,7 +338,8 @@ jobs:
               BN_INSTALL_DIR="$RUNNER_TEMP/latest" sh &&
               [ "$("$BN" --version)" = "bn $BN_VERSION" ] &&
               "$BN" upgrade --check --json |
-              jq -e --arg tag "$BN_VERSION" '.latest == $tag and .update_available == false'
+              jq -e --arg tag "$BN_VERSION" --arg path "$(cd "$(dirname "$BN")" && pwd -P)/bn" \
+                '.current == $tag and .latest == $tag and .upgraded == false and .update_available == false and .target == "linux-x86_64" and .path == $path'
           }
           # The latest redirect can lag the edit.
           for attempt in $(seq 1 12); do

@@ -76,7 +76,7 @@ class ManifestTests(TempCase):
     def test_manifest_fields_and_digests(self):
         import hashlib
 
-        text = self.generate()
+        text = self.generate("https://github.com/operatorworks/beans/releases")
         data = json.loads(text)
         self.assertEqual(tuple(data), KEYS)
         self.assertEqual(data["schema"], 1)
@@ -86,7 +86,7 @@ class ManifestTests(TempCase):
         self.assertEqual(tuple(data["sha256"]), TARGETS)
         for i, t in enumerate(TARGETS):
             self.assertEqual(
-                data["assets"][t], "https://example.test/releases/download/v1.2.3/bn-" + t
+                data["assets"][t], "https://github.com/operatorworks/beans/releases/download/v1.2.3/bn-" + t
             )
             want = hashlib.sha256(("binary %d\n" % i).encode()).hexdigest()
             self.assertEqual(data["sha256"][t], want)
@@ -191,6 +191,28 @@ class InstallerTests(TempCase):
         self.assertTrue(os.stat(self.installed()).st_mode & stat.S_IXUSR)
         self.assertIn("Installed bn v9.9.9", r.stdout)
         self.assertEqual(self.leftovers(), [])
+
+    def test_unset_and_empty_override_use_default_without_network(self):
+        self.put_existing()
+        shim = os.path.join(self.tmp, "default-shim")
+        log = os.path.join(self.tmp, "requests")
+        write_file(os.path.join(shim, "curl"),
+                   '#!/bin/sh\nprintf "%s\\n" "$@" > "$REQUEST_LOG"\nexit 22\n', 0o755)
+        for value in (None, ""):
+            if os.path.exists(log):
+                os.remove(log)
+            env = self.env(BN_INSTALL_DIR=self.dest)
+            env["PATH"] = shim + os.pathsep + env["PATH"]
+            env["REQUEST_LOG"] = log
+            if value is None:
+                env.pop("BN_RELEASE_BASE_URL", None)
+            else:
+                env["BN_RELEASE_BASE_URL"] = value
+            r = self.install(env=env)
+            self.assertNotEqual(r.returncode, 0)
+            with open(log) as f:
+                self.assertIn("https://github.com/operatorworks/beans/releases/latest/download/bn-manifest.json", f.read().splitlines())
+            self.assert_untouched()
 
     def test_default_directory(self):
         self.release("v9.9.9", latest=True)

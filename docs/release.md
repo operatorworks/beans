@@ -20,7 +20,7 @@ Binaries are raw and unarchived, embed the complete UI and report `bn vX.Y.Z`.
 The installer and `bn upgrade` (see [cli.md](cli.md)) both read the manifest
 from `<base>/latest/download/bn-manifest.json`, or from
 `<base>/download/<tag>/bn-manifest.json` for a pinned version, where `<base>`
-is `https://github.com/mattsp1290/beans/releases` or `BN_RELEASE_BASE_URL`.
+is `https://github.com/operatorworks/beans/releases` or `BN_RELEASE_BASE_URL`.
 
 ### Manifest contract (schema 1)
 
@@ -29,10 +29,10 @@ is `https://github.com/mattsp1290/beans/releases` or `BN_RELEASE_BASE_URL`.
 ```json
 {
   "schema": 1,
-  "version": "0.3.0",
-  "tag": "v0.3.0",
+  "version": "0.5.1",
+  "tag": "v0.5.1",
   "assets": {
-    "linux-x86_64": "https://github.com/mattsp1290/beans/releases/download/v0.3.0/bn-linux-x86_64"
+    "linux-x86_64": "https://github.com/operatorworks/beans/releases/download/v0.5.1/bn-linux-x86_64"
   },
   "sha256": {
     "linux-x86_64": "<64 lowercase hex>"
@@ -51,6 +51,41 @@ string.
 
 The manifest and the binaries share one origin, so the digest detects
 corruption, not a compromised release. Artifact attestations are not produced.
+
+Only official GitHub manifests from v0.5.1+ work with the current default origin. Historical
+v0.3.0–v0.5.0 assets, manifests and tags remain unchanged; their manifest URLs
+use the retired origin. They are not valid latest fallbacks.
+
+See the [installation instructions](../README.md#install).
+### Cargo Git candidate check
+
+Before publication validate Cargo Git against the pushed candidate revision.
+Set `TAG` to the release version being prepared (`vX.Y.Z`) and `CANDIDATE_SHA`
+to its full pushed commit SHA. Use isolated Cargo cache, target and install paths:
+
+```bash
+(
+set -eu
+: "${TAG:?set the chosen release tag}"
+lab=$(mktemp -d)
+BN_VERSION="$TAG" CARGO_HOME="$lab/cache" CARGO_TARGET_DIR="$lab/target" \
+  CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git \
+  --rev "${CANDIDATE_SHA:?set the pushed candidate SHA}" --bin bn --root "$lab/root" beans
+test "$(BN_NO_UPDATE_CHECK=1 "$lab/root/bin/bn" --version)" = "bn $TAG"
+BN_NO_UPDATE_CHECK=1 "$lab/root/bin/bn" --help >/dev/null
+if BN_NO_UPDATE_CHECK=1 sh distribution/serve-check.sh "$lab/root/bin/bn" >"$lab/ui.log" 2>&1; then
+  echo "expected the Cargo Git placeholder UI"
+  exit 1
+fi
+grep -F 'the binary embeds the placeholder UI' "$lab/ui.log"
+)
+```
+
+This checks Cargo Git installation and explicit `BN_VERSION` embedding; the
+release checklist separately checks the package version. The serve probe must
+reject this CLI-only build specifically for the placeholder UI.
+After publication, set `TAG` and repeat the probe with the entire `--rev` argument
+replaced by `--tag "$TAG"`.
 
 ## Workflow
 
@@ -90,8 +125,9 @@ It must pass against `bin/bn` from `make release-build` and fail against a
    entry in `Cargo.lock` to it; builds use `--locked`. Confirm with
    `make tidy-check` that nothing else in the lock changed. Merge through a
    normal pull request.
-2. Confirm `make ci` and a dry run are green on that `main` commit.
-3. On the merged commit: `git tag -a vX.Y.Z -m "bn vX.Y.Z"`.
+2. Confirm `make ci` and a dry run are green on that `main` commit. Run the
+   [Cargo Git candidate check](#cargo-git-candidate-check) against that merged SHA.
+3. Obtain the owner’s explicit approval of the version and merged SHA. On that commit: `git tag -a vX.Y.Z -m "bn vX.Y.Z"`.
 4. `git push origin vX.Y.Z`. This publishes; it needs the repository owner's
    approval.
 5. Watch the run: `gh run watch`.
@@ -99,7 +135,8 @@ It must pass against `bin/bn` from `make release-build` and fail against a
    six assets, not a draft and not a prerelease, and
    `gh release view --json tagName` shows the tag.
 7. On a machine: run the installer, `bn --version`, `bn upgrade` (expect "up to
-   date") and `bn upgrade --check --json`.
+   date") and `bn upgrade --check --json`. Repeat the
+   [Cargo Git candidate check](#cargo-git-candidate-check) using the published `--tag`.
 
 ## Recovery
 
@@ -114,11 +151,14 @@ without the repository owner's approval.
 - **`publish` fails:** a draft may remain. `releases/latest` ignores drafts, and
   re-running the job deletes and recreates the draft.
 - **`smoke` fails:** a public prerelease remains that the installer default and
-  `bn upgrade` never select. Delete that prerelease, fix on `main` and tag the
-  next patch version.
+  `bn upgrade` never select. Obtain owner authorization before deleting or
+  editing the release; fix on `main` and request the next patch tag.
 - **`promote` fails after marking latest:** this is the only path to a bad
-  latest release. Mark an older release latest with
-  `gh release edit <older-tag> --latest`, or delete the release.
+  latest release. Preserve local backups and halt managed rollout. Public latest
+  downloads may remain defective; report the affected route and obtain owner
+  authorization before editing or withdrawing the release. Only a known-good
+  v0.5.1+ release can be a latest fallback. If none exists, fix on `main` and
+  request an authorized next patch; never promote a stale manifest release.
 
 `validate`, `publish`, `smoke` and `promote` cannot be exercised by a dry run.
 Do not re-run the jobs of a tag that a newer release has superseded; `promote`
@@ -127,7 +167,7 @@ refuses it.
 An installer killed by `SIGKILL` can leave a `.bn-install.*` file in the install
 directory. Nothing removes it automatically; delete it by hand.
 
-A user rolls back with `bn upgrade --version <older-tag>` or
+A user rolls back to a known-good v0.5.1+ release with `bn upgrade --version <older-tag>` or
 `BN_INSTALL_VERSION=<older-tag>` with the installer.
 
 ## Adding a target
@@ -138,8 +178,8 @@ The four targets are spelled out in each of these places; change them together:
   (`TARGETS`, `host_target`).
 - `distribution/install.sh` (the `uname` mapping in `main`).
 - `src/upgrade/manifest.rs` (`target`).
-- `.github/workflows/release.yml` (the `build` and `smoke` matrices and the
-  `ASSETS` list in `publish`).
+- `.github/workflows/release.yml` (the `build` and `smoke` matrices,
+  package origin/digest assertions, and the `ASSETS` list in `publish`).
 - The asset table above and the platform list in `README.md`.
 
 ## Versions and source builds

@@ -20,8 +20,18 @@ pub(crate) use install::cargo_bins;
 use version::Decision;
 
 pub(crate) const BASE_URL_ENV: &str = "BN_RELEASE_BASE_URL";
-pub(crate) const DEFAULT_BASE_URL: &str = "https://github.com/mattsp1290/beans/releases";
+
+pub(crate) const DEFAULT_BASE_URL: &str = "https://github.com/operatorworks/beans/releases";
 pub(crate) const SMOKE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The CLI and startup notices use the same explicit release-source selection.
+pub(crate) fn base_url_from_env() -> Result<String, Error> {
+    match std::env::var(BASE_URL_ENV) {
+        Ok(value) if !value.is_empty() => Ok(value),
+        Ok(_) | Err(std::env::VarError::NotPresent) => Ok(DEFAULT_BASE_URL.to_owned()),
+        Err(error) => Err(Error::from(format!("{BASE_URL_ENV}: {error}"))),
+    }
+}
 
 fn status_line(decision: Decision, current: &str, latest: &str) -> String {
     match decision {
@@ -215,6 +225,10 @@ mod tests {
         let Some(tree) = Tree::new("v9.9.9", RELEASED) else {
             return;
         };
+        let check = tree.check("v0.0.1");
+        assert!(check.update_available && !check.upgraded);
+        assert_eq!(check.latest, "v9.9.9");
+        assert!(tree.unchanged());
         let outcome = tree.run("v0.0.1", SMOKE_TIMEOUT).unwrap();
         assert!(outcome.upgraded && outcome.update_available);
         assert_eq!(outcome.latest, "v9.9.9");
@@ -222,6 +236,9 @@ mod tests {
         let mode = fs::metadata(tree.exe()).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o755);
         assert!(tree.temps().is_empty());
+        let banner = Command::new(tree.exe()).arg("--version").output().unwrap();
+        assert!(banner.status.success());
+        assert_eq!(banner.stdout, b"bn v9.9.9\n");
     }
 
     #[test]

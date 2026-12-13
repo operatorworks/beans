@@ -116,10 +116,9 @@ pub(crate) fn startup() {
     let Ok(paths) = paths::default_paths(std::ffi::OsStr::new("")) else {
         return;
     };
-    let base = std::env::var(super::BASE_URL_ENV)
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| super::DEFAULT_BASE_URL.into());
+    let Ok(base) = super::base_url_from_env() else {
+        return;
+    };
     let Ok(base) = manifest::release_base(&base) else {
         return;
     };
@@ -225,7 +224,25 @@ mod tests {
                 .unwrap()
                 .contains("v3.0.0")
         );
-        assert!(check(dir.path(), "two", "v1.0.0", 100, || None).is_none());
+        assert!(
+            check(dir.path(), "two", "v1.0.0", 100, || Some("v4.0.0".into()))
+                .unwrap()
+                .contains("v4.0.0")
+        );
+        assert!(
+            check(dir.path(), "one", "v1.0.0", 101, || Some("v5.0.0".into()))
+                .unwrap()
+                .contains("v5.0.0")
+        );
+        let fetched = Cell::new(false);
+        assert!(
+            check(dir.path(), "three", "v1.0.0", 102, || {
+                fetched.set(true);
+                None
+            })
+            .is_none()
+        );
+        assert!(fetched.get());
     }
     #[test]
     fn symlink_and_busy_cache_are_skipped_without_writes() {

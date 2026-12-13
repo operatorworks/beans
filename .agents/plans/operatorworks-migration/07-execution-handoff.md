@@ -1,0 +1,43 @@
+# 7. Execution handoff and acceptance
+
+**Authorized implementation complete:** direct repoint, root version/lock 0.5.1, preserved historical export, recurrence guard, install/upgrade/notice tests, release assertions and docs. See [exact commands/results](implementation-results.md), [review record](review-record.md) and [counts](gauntlet-summary.md).
+
+The production hub, managed binaries, release tags/assets and other repositories were untouched. No PR, tag, release or workflow dispatch was created. Merged-commit native Linux x86_64 proof, release dry run, publication and all package-4 live verification remain pending. External follow-ups remain deferred.
+
+## Work order
+
+1. Completed on the requested existing branch from 38cce87, with main merge base pinned at b9d3c8c. Applied origin/metadata/example substitutions and guard; verified fixture consistency and provenance. No branch switch or history rewrite occurred.
+2. Completed existing upgrade/install/notice tests, workflow assertions and installation docs. Committed version/lock edits before full local CI; targeted checks, CI, complete-UI serve and isolated pushed-candidate Cargo Git checks passed. Generated UI was restored. Native Linux x86_64 proof remains required in CI; aarch64 coupling is not proof.
+3. Version/lock commits, tidy-check and read-only settings review are complete. Pending and outside this session: future PR/merge, successful native x86_64 checks and dry run on that merged main SHA.
+4. Stop for Matt's explicit release authorization, then follow package 3's tag/publication checklist.
+5. Complete [Live Spark integration testing](04-post-release-verification.md#live-spark-integration-testing) on the Spark where implementation sessions run (aarch64, provider credentials and gh auth already available). Run all five install paths, real HTTPS upgrade check/replacement, isolated hub journeys and real-hub read; heavy builds stay on Spark with four jobs. Complete lighter secondary x86_64 checks and fresh managed reinstalls with backups. Ask Matt about a second tiny authorized release; record forward HTTPS as deferred until a later release exists, then run the documented procedure.
+6. Open the separately authorized follow-up PRs only within their respective ownership boundaries; no cross-repo edits in this plan execution unless separately scoped.
+
+## Acceptance checklist (requirements, not a claim of completion)
+
+- [x] Record the case-insensitive link scan across ui/, AGENTS.md, CLAUDE.md, workflows, distribution, verification tooling and docs; classify unrelated references rather than rewriting them.
+- [x] All active in-repo product/source links, both release defaults, Cargo repository metadata and consistent config samples use operatorworks/beans. Only historical .agents/plans and the exact frozen JSONL export named in package 1 may contain the exact old repository path.
+- [x] Fixture substitutions keep encoded UTF-8 bytes and decoded values consistent; original provenance fields remain unchanged, a generic substitution note is recorded, and unrelated oracle cases are unchanged.
+- [x] Guard scans tracked content including JSONL, detects mixed-case HTTPS/SSH references, reports errors correctly and exempts only historical plans plus the one commented exact export path; sibling JSONL files remain guarded and the export/provenance digest is unchanged.
+- [x] Schema 1 exact URL equality, hash validation, smoke checks, failure preservation and atomic replacement are intact. Default higher-version file-tree upgrade without force really replaces executable bytes through the in-crate flow tests; native pinned replacement runs independently of development version comparability.
+- [x] Unset/empty override curl-shim checks select the new default; notice default/cache-source tests pass; no JSON contract changes.
+- [x] README, CLI and release docs cover latest/pinned installer, mirror override, Cargo Git limitation, full make install, source-upgrade policy and v0.5.1+ minimum.
+- [x] Targeted tests and local make ci pass; read-only CI/release settings findings are recorded.
+- [ ] All required checks and native proof on the future merged commit remain pending on Linux x86_64 CI.
+- [x] No generated UI is committed; the committed placeholder is restored. Original v0.3.0–v0.5.0 assets, manifests and tags remain unchanged, and none is promoted as a working latest fallback.
+- [x] Cargo version and lock agree at 0.5.1; kernel version unchanged.
+- [ ] Release dry run at merged SHA passes all four builds/package; Matt explicitly authorizes the annotated tag push. Organization visibility gaps are reported with CI/dry-run results in Matt’s release-readiness evidence; any known restriction preventing release is resolved before tagging; the tag object is annotated and its peeled SHA equals the approved merged main SHA.
+- [ ] New release has six expected assets, correct manifest URLs/digests and matching Rust/installer defaults in the dry-run package, all four HTTPS smoke jobs pass, promote completes and new latest URL is verified.
+- [x] Prepublication Cargo Git candidate-revision install passed with isolated directories, exact version/offline help and expected placeholder UI.
+- [ ] Post-release fresh latest/pinned/mirror/source/Cargo Git tagged installs meet package 4 matrix; both managed architectures are freshly reinstalled at `$HOME/.local/bin/bn`, saved copies remain until checks pass.
+- [ ] [Live Spark integration testing](04-post-release-verification.md#live-spark-integration-testing) passes all five disposable install paths with release digest checks (source builds record their own digests), real HTTPS replacement and hub checks. No secrets, tokens, raw hub output or machine addresses enter evidence; only versions, digests and pass/fail. x86_64 fresh release install/check/replacement is secondary; heavy Cargo/make builds run only on Spark, capped at four jobs.
+- [ ] On both fresh installs default upgrade --check reports correct origin-derived latest/path/target, no update by default, and forced pinned HTTPS replacement reports upgraded=true and executes the verified binary. Forward HTTPS test has a recorded Matt decision on a tiny v0.5.2 and owner/trigger for the next release, with executable steps in package 4; it is never marked passed from a file mirror or same-version forced replacement.
+- [ ] External tasks have exact files and owners, separate authorization where required, unchanged crew sums/forge pin, and no mechanical rewrite of ensemble's Go dependency.
+
+The authorized **source implementation** is done; the broader release/live migration below remains pending. Definition of done for the **local migration**: packages 1–4 pass the applicable gates, with forward HTTPS verification passed when a later release exists, otherwise explicitly deferred and tracked. External PR completion is separately reported and does not block the local Rust release. The completed historical **planning session** was limited to: reviewed documents and evidence committed/pushed as the verified author on feat/operatorworks-migration; no product changes, PRs, release or installed-binary changes.
+
+Deferred: next-release forward HTTPS upgrade; external follow-up PRs/doc edits; optional protection-policy changes; any ensemble Go module ownership migration. These are future execution items, not unfinished implementation in this session.
+
+## Historical planning-session commit gate
+
+Before committing, record all actual proposals, selection, completed refinements, failed/interrupted attempts and evidence-backed dispositions; record the last reviewed packet hash and the delivered document inventory. The historical panel boundary remains recorded; this user-requested follow-up resolves the finding through source evidence and one quick consistency self-review, without claiming new three-seat approval. Confirm the current branch is feat/operatorworks-migration and identity matches the user's requested author. Stage only reviewed numbered documents and curated research under this directory (the directory is ignored, so use explicit force-add paths); exclude raw provider transport logs, session identifiers, absolute home paths, credential material and scratch source. Inspect `git diff --cached --name-only`, `git diff --cached --check` and the full staged content for scope/privacy. After commit require `git diff --name-only origin/main...HEAD` to contain only this plan directory, clean tracked status, and after push `git ls-remote origin refs/heads/feat/operatorworks-migration` to equal local HEAD. No product tests are needed for a document-only planning commit.

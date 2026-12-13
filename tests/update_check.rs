@@ -20,7 +20,12 @@ impl Drop for Temp {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
-use std::{fs, process::Command};
+use std::{
+    ffi::OsString,
+    fs,
+    os::unix::{ffi::OsStringExt, fs::PermissionsExt},
+    process::Command,
+};
 
 fn command(home: &std::path::Path, base: &str, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_bn"))
@@ -92,11 +97,75 @@ fn every_invocation_uses_an_hourly_cache_without_changing_stdout_or_exit() {
 }
 
 #[test]
+fn startup_notice_uses_shared_default_source() {
+    let tree = Temp::new();
+    let expected = format!("bn {}\n", env!("BN_VERSION"));
+    // The startup notice selects the same default as the explicit upgrader.
+    // Each case has a private cache and must create fresh transport evidence.
+    let tools = tree.path().join("default-tools");
+    fs::create_dir(&tools).unwrap();
+    let curl = tools.join("curl");
+    fs::write(
+        &curl,
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$REQUEST_LOG\"\nexit 22\n",
+    )
+    .unwrap();
+    fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
+    for (name, empty) in [("unset", false), ("empty", true)] {
+        let log = tree.path().join(format!("{name}-requests"));
+        let home = tree.path().join(name);
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_bn"));
+        cmd.arg("--version")
+            .env("BEANS_HOME", &home)
+            .env("PATH", &tools)
+            .env("REQUEST_LOG", &log)
+            .env_remove("BN_NO_UPDATE_CHECK");
+        if empty {
+            cmd.env("BN_RELEASE_BASE_URL", "");
+        } else {
+            cmd.env_remove("BN_RELEASE_BASE_URL");
+        }
+        let out = cmd.output().unwrap();
+        assert!(out.status.success());
+        assert_eq!(out.stdout, expected.as_bytes());
+        let requests = fs::read_to_string(log).unwrap();
+        assert!(requests.lines().any(|line| line
+            == "https://github.com/operatorworks/beans/releases/latest/download/bn-manifest.json"));
+        let cache: serde_json::Value =
+            serde_json::from_slice(&fs::read(home.join("cache/update-check.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            cache["base"],
+            "https://github.com/operatorworks/beans/releases"
+        );
+        assert!(cache["latest"].is_null());
+    }
+    let home = tree.path().join("non-unicode");
+    let log = tree.path().join("non-unicode-requests");
+    let out = Command::new(env!("CARGO_BIN_EXE_bn"))
+        .arg("--version")
+        .env("BEANS_HOME", &home)
+        .env("PATH", &tools)
+        .env("REQUEST_LOG", &log)
+        .env(
+            "BN_RELEASE_BASE_URL",
+            OsString::from_vec(b"file:///invalid/\xff".to_vec()),
+        )
+        .env_remove("BN_NO_UPDATE_CHECK")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(out.stdout, expected.as_bytes());
+    assert!(
+        !log.exists(),
+        "an invalid explicit source must not contact the default"
+    );
+    assert!(!home.join("cache/update-check.json").exists());
+}
+
+#[test]
 fn stalled_curl_is_killed_and_failure_has_the_same_hourly_ttl() {
-    use std::{
-        os::unix::fs::PermissionsExt,
-        time::{Duration, Instant},
-    };
+    use std::time::{Duration, Instant};
     let tree = Temp::new();
     let tools = tree.path().join("tools");
     fs::create_dir(&tools).unwrap();

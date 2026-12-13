@@ -235,26 +235,31 @@ old version until restarted.
 | --- | --- |
 | `--check` | Report only: fetch the manifest, install nothing; exit 0 whether or not an update exists |
 | `--force` | Install even when the release is not newer, and override the managed-install refusal |
-| `--version <tag>` | Install exactly `vX.Y.Z`, without comparing versions; this is the downgrade and rollback path |
+| `--version <tag>` | Install exactly `vX.Y.Z`, without comparing versions; official rollback uses a known-good v0.5.1+ tag |
 
 Without `--force` or `--version`, a release build `vA.B.C` and a development
 build `vA.B.C-N-g<sha>` upgrade only when the latest release is greater than
 `A.B.C`. A build with no release version (`dev`, a bare commit) cannot be
 compared: `upgrade` fails and names `bn upgrade --force`, and `--check` reports
 `update_available: true`. Binaries under `$CARGO_HOME/bin`, `$HOME/.cargo/bin`
-or a Cargo `target/{debug,release}` directory are refused unless forced; use
-`make install` for those.
+or a Cargo `target/{debug,release}` build tree, including
+`target/<target>/{debug,release}`, are refused unless forced; use `make install`
+for those. Custom install roots outside these recognized paths
+are not protected by this heuristic.
 
-Plain output is one line per event, such as `bn v0.3.0 is up to date`,
-`upgrading bn v0.3.0 -> v0.4.0` and `installed bn v0.4.0 at <path>`. `--json`
+Plain output is one line per event, such as `bn v0.5.1 is up to date`,
+`upgrading bn v0.5.1 -> v0.5.2` and `installed bn v0.5.2 at <path>`. `--json`
 prints one object with `current`, `latest`, `target`, `path`,
 `update_available` and `upgraded`; with `--version`, `latest` is the pinned tag. Other global flags are accepted and ignored.
 
 `BN_RELEASE_BASE_URL` replaces the default
-`https://github.com/mattsp1290/beans/releases` for both `bn upgrade` and the
-installer. It must start with `https://` or `file://`, and every asset URL in a
-manifest must equal `<base>/download/<tag>/bn-<target>` exactly. See
+`https://github.com/operatorworks/beans/releases` for both `bn upgrade` and the
+installer. An empty or unset override selects that default. It must start with
+`https://` or `file://`, and every asset URL in a manifest must equal `<base>/download/<tag>/bn-<target>` exactly. See
 [release.md](release.md) for the manifest and the installer.
+
+Official GitHub installation requires v0.5.1+ release manifests. See the
+[installation instructions](../README.md#install) for release, mirror and source paths.
 
 ## Shell and browser integration
 

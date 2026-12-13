@@ -1,0 +1,138 @@
+{
+  "raw_transport_artifacts": "Retained locally, excluded from commit. No credential values, session IDs or absolute home paths are published.",
+  "native_replacements": false,
+  "runs": [
+    {
+      "seat": "grok",
+      "requested_model": "grok-4.7-high",
+      "reported_model": "Grok 4.7 256K High",
+      "status": "complete",
+      "exit_code": 0,
+      "prompt_sha256": "cccd944ab811eb459644a2d83140a9fc355429e33ab4e4495e7c2d6c577313cc",
+      "duration_seconds": 274.16,
+      "phase": "proposals/pass-1",
+      "packet": "research/proposal-packet.md",
+      "response": "research/proposals/pass-1/grok/response.md"
+    },
+    {
+      "seat": "opus",
+      "requested_model": "opus",
+      "reported_model": "claude-opus-5-5",
+      "status": "complete",
+      "exit_code": 0,
+      "prompt_sha256": "cccd944ab811eb459644a2d83140a9fc355429e33ab4e4495e7c2d6c577313cc",
+      "duration_seconds": 91.61,
+      "phase": "proposals/pass-1",
+      "packet": "research/proposal-packet.md",
+      "response": "research/proposals/pass-1/opus/response.md"
+    },
+    {
+      "seat": "sol",
+      "requested_model": "gpt-6.1-sol",
+      "reported_model": null,
+      "status": "complete",
+      "exit_code": 0,
+      "prompt_sha256": "cccd944ab811eb459644a2d83140a9fc355429e33ab4e4495e7c2d6c577313cc",
+      "duration_seconds": 106.5,
+      "phase": "proposals/pass-1",
+      "packet": "research/proposal-packet.md",
+      "response": "research/proposals/pass-1/sol/response.md"
+    },
+    {
+      "seat": "sol",
+      "requested_model": "gpt-6.1-sol",
+      "reported_model": null,
+      "status": "complete",
+      "exit_code": 0,
+      "prompt_sha256": "75c158dd168344fe2acd162a41728d1c1655aedbf09035de43147e5641e9c0d7",
+      "duration_seconds": 95.22,
+      "phase": "proposals/divergence",
+      "packet": "research/divergence-packet.md",
+      "response": "research/proposals/divergence/sol/response.md"
+    },
+    {
+      "seat": "grok",
+      "requested_model": "grok-4.7-high",
+      "reported_model": "Grok 4.7 256K High",
+      "status": "complete",
+      "exit_code": 0,
+      "prompt_sha256": "66799633457f66570d7d8683063254ed9e4d301e72b74391d3057b5d083a2e4a",
+      "duration_seconds": 318.89,
+      "phase": "refinement/pass-1",
+      "packet": "research/refinement-packet.md",
+      "response": "research/refinement/pass-1/grok/response.md"
+    },
+    {
+      "seat": "opus",
+      "requested_model": "opus",
+      "reported_model": "claude-opus-5-5",
+      "status": "complete",
+      "exit_code": 0,
+      "prompt_sha256": "66799633457f66570d7d8683063254ed9e4d301e72b74391d3057b5d083a2e4a",
+      "duration_seconds": 134.39,
+      "phase": "refinement/pass-1",
+      "packet": "research/refinement-packet.md",
+      "response": "research/refinement/pass-1/opus/response.md"
+    },
+    {
+      "seat": "sol",
+      "requested_model": "gpt-6.1-sol",
+      "reported_model": null,
+      "status": "complete",
+      "exit_code": 0,
+      "prompt_sha256": "66799633457f66570d7d8683063254ed9e4d301e72b74391d3057b5d083a2e4a",
+      "duration_seconds": 114.12,
+      "phase": "refinement/pass-1",
+      "packet": "research/refinement-packet.md",
+      "response": "research/refinement/pass-1/sol/response.md"
+    },
+    {
+      "seat": "grok",
+      "requested_model": "grok-4.7-high",
+      "reported_model": null,
+      "status": "failed",
+      "exit_code": 124,
+      "prompt_sha256": "a0bff12fe88c57b639c91c9755375eb21d104d55dbc969d32f22a643f492c8d4",
+      "duration_seconds": 616.16,
+      "phase": "refinement/follow-up",
+      "packet": "research/focused-follow-up-packet.md",
+      "disposition": "CLI timeout at 600 seconds; partial output is not a completed review."
+    },
+    {
+      "seat": "opus",
+      "requested_model": "opus",
+      "reported_model": "claude-opus-5-5",
+      "status": "complete",
+      "exit_code": 0,
+      "prompt_sha256": "a0bff12fe88c57b639c91c9755375eb21d104d55dbc969d32f22a643f492c8d4",
+      "duration_seconds": 147.47,
+      "phase": "refinement/follow-up",
+      "packet": "research/focused-follow-up-packet.md",
+      "response": "research/refinement/follow-up/opus/response.md"
+    },
+    {
+      "seat": "sol",
+      "requested_model": "gpt-6.1-sol",
+      "reported_model": null,
+      "status": "complete",
+      "exit_code": 0,
+      "prompt_sha256": "a0bff12fe88c57b639c91c9755375eb21d104d55dbc969d32f22a643f492c8d4",
+      "duration_seconds": 37.23,
+      "phase": "refinement/follow-up",
+      "packet": "research/focused-follow-up-packet.md",
+      "response": "research/refinement/follow-up/sol/response.md"
+    },
+    {
+      "seat": "grok",
+      "requested_model": "grok-4.7-high",
+      "reported_model": null,
+      "status": "failed",
+      "exit_code": -9,
+      "prompt_sha256": "a0bff12fe88c57b639c91c9755375eb21d104d55dbc969d32f22a643f492c8d4",
+      "duration_seconds": 388.96,
+      "phase": "refinement/follow-up-retry",
+      "packet": "research/focused-follow-up-packet.md",
+      "disposition": "Intentionally interrupted after late historical-fixture finding; packet incomplete for final readiness."
+    }
+  ]
+}

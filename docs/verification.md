@@ -8,6 +8,12 @@ preservation and independently authored semantic tests justify changes rather
 than regenerating expected values blindly. Historical cutover censuses and
 executable reference runners have been retired.
 
+The remote examples for the retired repository owner in
+`tests/fixtures/expected/config-codec.json` were mechanically substituted,
+including encoded UTF-8 output and decoded expectations. The original
+`source_sha` and `harness_sha256` provenance fields remain unchanged; these
+example rows are no longer untouched original oracle bytes.
+
 Native command journeys assert IDs, semantic JSON fields, stored bytes, exit behavior and pushed
 Git history. Markdown deliberately uses Comrak: tests assert headings/TOC,
 links/aliases, bounded embeds, callouts, GFM and escaping rather than literal

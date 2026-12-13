@@ -20,8 +20,11 @@ second.
 
 ## Install
 
+The latest-release command below requires v0.5.1 or newer to have been promoted
+to latest. Before the first compatible promotion, use the source-build path below.
+
 ```bash
-curl -fsSL https://github.com/mattsp1290/beans/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/operatorworks/beans/releases/latest/download/install.sh | sh
 ```
 
 The installer downloads the prebuilt `bn` for Linux or macOS on x86_64 or
@@ -37,29 +40,73 @@ bn upgrade --check    # report only
 ```
 
 `bn upgrade` manages installer-installed binaries; `--version vX.Y.Z` installs
-a specific release, which is also the rollback. Restart a running `bn serve`
-afterwards. It is unrelated to `bn update <id>`, which edits an issue. Remove
-bn with `rm "$HOME/.local/bin/bn"`.
+a specific release. For official rollback, choose a known-good v0.5.1+ tag.
+Restart a running `bn serve` afterwards. It is unrelated to `bn update <id>`,
+which edits an issue. Remove the default installer copy with
+`rm -f "$HOME/.local/bin/bn"`.
 
-To build from source instead:
+For the complete app from source, clone `https://github.com/operatorworks/beans.git`
+and select the desired release tag or pushed candidate SHA. With Rust 1.98.1 and
+Node 24, install into Cargo's configured bin directory:
 
 ```bash
-# From a source checkout with Rust 1.98.1 and Node 24:
-make release-build
-# Install the same complete app into Cargo's configured bin directory:
-make install
-# Equivalent direct Cargo install, after building the UI:
-make ui-install ui-build
-cargo install --locked --path .
+CARGO_BUILD_JOBS=4 make install
 ```
+
+For a v0.5.1 checkout, `CARGO_BUILD_JOBS=4 make install VERSION=v0.5.1` explicitly
+embeds that version. To build `bin/bn`, use `CARGO_BUILD_JOBS=4 make release-build`.
 
 `bn` needs system `git` on PATH. Assets are embedded during compilation;
 `make build` works without Node using the committed placeholder, while
 `make release-build` and `make install` embed the complete board and wiki.
 Prebuilt binaries are published on
-[GitHub Releases](https://github.com/mattsp1290/beans/releases); no package
-registry release exists. `bn upgrade` refuses Cargo-installed and build-tree
-binaries unless forced; rebuild those from source.
+[GitHub Releases](https://github.com/operatorworks/beans/releases); no package
+registry release exists. Rebuild source installations to update them. See
+[self-upgrade](docs/cli.md#self-upgrade) for recognized Cargo/build path protections.
+
+Official GitHub manifest installs and upgrades require **v0.5.1 or newer**. Earlier
+official release manifests contain retired-origin URLs and cannot be used by the current
+installer/updater. Keep those historical assets unchanged.
+
+For v0.5.0 and earlier installed binaries, use a fresh installer; their compiled
+default updater uses the retired origin.
+
+For a pinned install, fetch the installer from that tag:
+
+```bash
+curl -fsSL https://github.com/operatorworks/beans/releases/download/v0.5.1/install.sh -o install.sh
+BN_INSTALL_VERSION=v0.5.1 sh install.sh
+```
+
+For a file mirror, set `TAG` (for example `v0.5.1`) and place all four raw
+assets in `$mirror/releases/download/$TAG/`, then generate the manifest with
+that exact mirror base and populate both pinned and latest routes:
+
+```bash
+(
+set -eu
+: "${TAG:?set the release tag}"
+: "${mirror:?set the mirror directory containing the release assets}"
+: "${dest:?set the install destination}"
+mirror=$(cd "$mirror" && pwd -P)
+mkdir -p "$mirror/releases/latest/download"
+python3 -S distribution/manifest.py --tag "$TAG" \
+  --base-url "file://$mirror/releases" --dir "$mirror/releases/download/$TAG" \
+  --output "$mirror/releases/download/$TAG/bn-manifest.json"
+cp -f "$mirror/releases/download/$TAG/bn-manifest.json" "$mirror/releases/latest/download/"
+BN_RELEASE_BASE_URL="file://$mirror/releases" BN_INSTALL_DIR="$dest" sh distribution/install.sh
+)
+```
+
+Direct Cargo Git installation is a CLI-only alternative with the committed
+placeholder UI. For the v0.5.1 tag:
+
+```bash
+TAG=v0.5.1
+BN_VERSION="$TAG" CARGO_BUILD_JOBS=4 cargo install --locked --git https://github.com/operatorworks/beans.git --tag "$TAG" --bin bn beans
+```
+
+Use `make install` for the complete board/wiki.
 
 ## Quick start
 
