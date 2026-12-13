@@ -96,24 +96,31 @@ pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
             ),
         }
     }
-    if matches!(name, "capabilities" | "version") {
-        let mut details = serde_json::json!({
-            "version": env!("BN_VERSION"),
-            "ui_kind": env!("BN_UI_KIND"),
-        });
-        if name == "capabilities" {
-            details["commands"] = serde_json::json!(super::manual::paths());
-            details["output_contracts"] = serde_json::json!(["legacy"]);
-        }
-        if name == "version" && !m.get_flag("json") {
-            println!("bn {} (UI: {})", env!("BN_VERSION"), env!("BN_UI_KIND"));
-        } else {
-            println!("{details}");
-        }
-        return Ok(());
-    }
     // These commands need no hub.
     match name {
+        name if super::is_binary_identity(name) => {
+            let version = env!("BN_VERSION");
+            let kind = env!("BN_UI_KIND");
+            if name == "capabilities" {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "version": version,
+                        "ui_kind": kind,
+                        "commands": super::manual::paths(),
+                        "output_contracts": ["legacy"],
+                    })
+                );
+            } else if m.get_flag("json") {
+                println!(
+                    "{}",
+                    serde_json::json!({"version": version, "ui_kind": kind})
+                );
+            } else {
+                println!("bn {version} (UI: {kind})");
+            }
+            return Ok(());
+        }
         "prime" => {
             print!("{}", include_str!("../../docs/prime.md"));
             return Ok(());

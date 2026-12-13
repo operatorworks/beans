@@ -16,3 +16,7 @@ mod upgrade;
 mod manual;
 pub use manual::command_table;
 mod schema;
+
+pub(crate) fn is_binary_identity(name: &str) -> bool {
+    matches!(name, "capabilities" | "version")
+}

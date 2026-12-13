@@ -27,7 +27,10 @@ pub fn run() -> std::process::ExitCode {
             return std::process::ExitCode::from(code);
         }
     };
-    if !matches!(matches.subcommand_name(), Some("capabilities" | "version")) {
+    if !matches
+        .subcommand_name()
+        .is_some_and(cli::is_binary_identity)
+    {
         upgrade::check_for_updates();
     }
     match cli::execute(matches) {

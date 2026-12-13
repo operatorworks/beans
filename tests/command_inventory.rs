@@ -7,15 +7,15 @@ fn cli_reference_matches_the_command_tree() {
 }
 
 #[test]
-fn build_reference_matches_the_committed_placeholder() {
+fn build_reference_matches_the_tracked_placeholder() {
     let output = std::process::Command::new("git")
-        .args(["show", "HEAD:ui/dist/index.html"])
+        .args(["show", ":ui/dist/index.html"])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
-        .expect("read the committed UI placeholder with git");
+        .expect("read the tracked UI placeholder with git");
     assert!(
         output.status.success(),
-        "git show HEAD:ui/dist/index.html failed: {}",
+        "git show :ui/dist/index.html failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(
