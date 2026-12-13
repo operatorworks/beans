@@ -9,6 +9,9 @@ pub mod server;
 mod upgrade;
 pub mod vault;
 
+pub(crate) const VERSION: &str = env!("BN_VERSION");
+pub(crate) const UI_KIND: &str = env!("BN_UI_KIND");
+
 /// Native command dispatch.
 pub fn run() -> std::process::ExitCode {
     if std::env::args_os().len() == 1 {

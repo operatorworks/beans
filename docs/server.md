@@ -39,11 +39,11 @@ SIGINT and SIGTERM drain HTTP and remove the launch file. SIGHUP retains its inh
 
 ## HTTP routes and wire values
 
-Read routes accept GET and HEAD. Project selectors use `project=NAME` or the server's selected `--project`; `_all` selects all projects in project paths or query selectors.
+Read routes accept GET and HEAD. Project selectors use `project=NAME` or the project selected at server startup; `_all` selects all projects in project paths or query selectors.
 
 | Route | Behavior and filters |
 | --- | --- |
-| `/api/health` | Hub/project identity and ahead/behind counts |
+| `/api/health` | Hub, selected project, build version, ui_kind and ahead/behind counts |
 | `/api/projects` | Project configuration, workflow and status counts |
 | `/api/projects/:project/issues` | Issues; `archived`, `status`, `type`, `label`, `q` |
 | `/api/projects/:project/ready` | Work whose configured status and blockers make it ready |
@@ -115,3 +115,14 @@ Permanent native HTTP tests use actual localhost requests and real Git effects t
 [Git write coordination](git-coordination.md) describes the lock shared with CLI
 writers and request-correlated diagnostic timings. Error categories survive
 context wrappers; runtime Git failures are not validation errors.
+
+Serve reads the first nonblank value from the global `--project` flag and
+`BEANS_PROJECT`. It rejects invalid or unknown names. With neither set, the
+CLI resolver checks the checkout basename first. A registered basename with
+a conflicting remote stops startup. Otherwise, when the basename is
+unregistered, the resolver looks for a unique remote match. Multiple matches
+or unreadable project configuration stop startup. A directory with no
+registered project opens a hub-wide view and health reports an empty project.
+Health identifies the selection in `project_source` as `flag`, `environment`,
+`basename`, `remote` or `hub_wide`.
+A binary missing its embedded index returns HTTP 503 for UI navigation.

@@ -249,3 +249,8 @@ fn until(reader: &mut BufReader<TcpStream>, needle: &str) -> String {
     }
     received
 }
+
+
+fn ui_entry_status() -> u16 {
+    if beans::server::ASSETS.iter().any(|(name, _)| *name == "index.html") { 200 } else { 503 }
+}

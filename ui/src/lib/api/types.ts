@@ -338,6 +338,9 @@ export interface SearchResult {
 
 export interface HealthResponse {
   status: string
+  version: string
+  ui_kind: 'full' | 'placeholder' | 'incomplete'
+  project_source: 'flag' | 'environment' | 'basename' | 'remote' | 'hub_wide'
   hub: string
   project: string
   ahead: number

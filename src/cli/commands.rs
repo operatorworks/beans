@@ -14,7 +14,7 @@ fn arg(name: &'static str) -> Arg {
 }
 pub fn command() -> Command {
     let root = Command::new("bn")
-        .version(env!("BN_VERSION"))
+        .version(crate::VERSION)
         .about("Git-backed issue tracker and wiki")
         .arg_required_else_help(true);
     let root = root
@@ -99,8 +99,8 @@ pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
     // These commands need no hub.
     match name {
         name if super::is_binary_identity(name) => {
-            let version = env!("BN_VERSION");
-            let kind = env!("BN_UI_KIND");
+            let version = crate::VERSION;
+            let kind = crate::UI_KIND;
             if name == "capabilities" {
                 println!(
                     "{}",
@@ -254,9 +254,18 @@ fn execute_configured(
     }
     paths::check_hub(&paths)?;
     if name == "serve" {
+        let resolved = crate::vault::resolve(
+            &hub.dir,
+            crate::vault::ResolveOptions {
+                flag_project: value(&m, "project").as_bytes(),
+                all_projects: true,
+                git: Some(&resolver),
+                ..Default::default()
+            },
+        )?;
         return crate::server::run(
             hub,
-            value(&m, "project"),
+            resolved,
             &value(sub, "host"),
             &value(sub, "port"),
             sub.get_one::<std::path::PathBuf>("launch-url-file")
