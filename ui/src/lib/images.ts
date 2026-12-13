@@ -34,7 +34,11 @@ export function images(node: HTMLElement, generation = 0) {
       const url = URL.parse(link.href)
       if (url?.origin === location.origin && url.hash.startsWith('#bn-token=')) {
         url.hash = ''
-        link.setAttribute('href', url.href)
+        // Keep same-origin links root-relative so in-app navigation still
+        // intercepts them; link.href would write the absolute URL.
+        // A path starting with "//" would be read back as protocol-relative.
+        const path = url.pathname.startsWith("//") ? '/%2F' + url.pathname.slice(2) : url.pathname
+        link.setAttribute('href', path + url.search)
       }
     }
     for (const image of entries.keys()) if (!node.contains(image)) release(image)

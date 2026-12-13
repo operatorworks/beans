@@ -40,3 +40,41 @@ it('refetches retained image nodes after reload and preserves SVG view fragments
   expect(fetcher).toHaveBeenCalledTimes(2)
   action.destroy()
 })
+
+it('scrubs launch tokens from same-origin links while keeping them navigable in-app', async () => {
+  const { handleRenderedContentClick, isInterceptableContentLink } = await import('./nav')
+  const node = document.createElement('section')
+  const origin = location.origin
+  node.innerHTML = [
+    '<a id="rel" href="/issues/bn-1#bn-token=abc">relative</a>',
+    '<a id="query" href="/search?q=hello#bn-token=abc">query</a>',
+    '<a id="dot" href="issues/bn-2#bn-token=abc">dot</a>',
+    '<a id="abs" href="' + origin + '/wiki/page?x=1#bn-token=abc">absolute same-origin</a>',
+    '<a id="proto" href="//' + location.host + '/issues/bn-3#bn-token=abc">protocol-relative</a>',
+    '<a id="slash" href="//' + location.host + '//evil.invalid/x#bn-token=abc">double slash</a>',
+    '<a id="ext" href="https://example.invalid/issues/bn-1#bn-token=abc">external</a>',
+  ].join('')
+  document.body.append(node)
+  const action = images(node)
+  const href = (id: string) => node.querySelector('#' + id)!.getAttribute('href')!
+  expect(href('rel')).toBe('/issues/bn-1')
+  expect(href('query')).toBe('/search?q=hello')
+  expect(href('dot')).toBe('/issues/bn-2')
+  expect(href('abs')).toBe('/wiki/page?x=1')
+  expect(href('proto')).toBe('/issues/bn-3')
+  expect(href('slash')).toBe('/%2Fevil.invalid/x')
+  expect(new URL(href('slash'), origin).origin).toBe(origin)
+  expect(href('ext')).toBe('https://example.invalid/issues/bn-1#bn-token=abc')
+  for (const id of ['rel', 'query', 'dot', 'abs', 'proto']) {
+    expect(href(id)).not.toContain('bn-token')
+    expect(isInterceptableContentLink(href(id))).toBe(true)
+  }
+  const navigate = vi.fn()
+  node.addEventListener('click', event => handleRenderedContentClick(event, navigate))
+  const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+  node.querySelector('#rel')!.dispatchEvent(click)
+  expect(click.defaultPrevented).toBe(true)
+  expect(navigate).toHaveBeenCalledWith('/issues/bn-1')
+  action.destroy()
+  node.remove()
+})
