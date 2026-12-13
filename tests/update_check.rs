@@ -122,3 +122,36 @@ fn stalled_curl_is_killed_and_failure_has_the_same_hourly_ttl() {
     assert!(run().status.success());
     assert!(started.elapsed() < Duration::from_millis(800));
 }
+
+#[test]
+fn binary_identity_is_available_before_configuration_or_update_checks() {
+    let tree = Temp::new();
+    let home = tree.path().join("absent");
+    for name in ["capabilities", "version"] {
+        let out = command(
+            &home,
+            "file:///nonexistent",
+            &[name, "--json", "--hub", "/nonexistent"],
+        );
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!home.exists());
+        let info: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(info["version"], env!("BN_VERSION"));
+        assert_eq!(info["ui_kind"], env!("BN_UI_KIND"));
+        if name == "capabilities" {
+            let paths = info["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_str().unwrap())
+                .collect::<Vec<_>>();
+            assert!(paths.windows(2).all(|pair| pair[0] < pair[1]));
+            assert!(paths.contains(&"bn channel send") && paths.contains(&"bn note"));
+            assert!(!paths.contains(&"bn channel"));
+        }
+    }
+}

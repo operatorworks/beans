@@ -1,9 +1,11 @@
 use std::{env, fs, path::Path};
 fn walk(root: &Path, dir: &Path, out: &mut String) {
-    let mut entries: Vec<_> = fs::read_dir(dir)
-        .expect("read UI directory")
-        .map(|e| e.unwrap().path())
-        .collect();
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if dir == root && error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => panic!("read UI directory {}: {error}", dir.display()),
+    };
+    let mut entries: Vec<_> = entries.map(|e| e.unwrap().path()).collect();
     entries.sort();
     for p in entries {
         if p.is_dir() {
@@ -18,8 +20,16 @@ fn walk(root: &Path, dir: &Path, out: &mut String) {
         }
     }
 }
+#[path = "build_support/ui_kind.rs"]
+mod ui_kind;
+
 fn main() {
+    println!(
+        "cargo:rustc-env=BN_UI_KIND={}",
+        ui_kind::embedded_ui_kind(Path::new("ui/dist"))
+    );
     println!("cargo:rerun-if-changed=ui/dist");
+    println!("cargo:rerun-if-changed=build_support");
     println!("cargo:rerun-if-changed=src");
     // Worktrees have their own HEAD/index and share branch/tag references.
     let mut paths = vec![

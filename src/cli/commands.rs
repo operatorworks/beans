@@ -77,7 +77,9 @@ pub fn command() -> Command {
             .help("project name (overrides $BEANS_PROJECT and git auto-detection)")
             .num_args(1),
     );
-    root.subcommands(super::schema::commands())
+    root.subcommand(Command::new("capabilities").about("Report supported commands and embedded UI"))
+        .subcommand(Command::new("version").about("Report binary version and embedded UI"))
+        .subcommands(super::schema::commands())
 }
 pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
     let (name, sub) = m.subcommand().unwrap();
@@ -93,6 +95,22 @@ pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
                 "bn: warning: --no-sync is not recommended for shared work. Hub mutations save and commit only to this local hub without publishing to the remote. Agents and machines using other hub clones cannot see these changes until they are synced. Use this flag only when you explicitly intend to keep changes local. Omit --no-sync for normal use, or run bn sync to publish local changes."
             ),
         }
+    }
+    if matches!(name, "capabilities" | "version") {
+        let mut details = serde_json::json!({
+            "version": env!("BN_VERSION"),
+            "ui_kind": env!("BN_UI_KIND"),
+        });
+        if name == "capabilities" {
+            details["commands"] = serde_json::json!(super::manual::paths());
+            details["output_contracts"] = serde_json::json!(["legacy"]);
+        }
+        if name == "version" && !m.get_flag("json") {
+            println!("bn {} (UI: {})", env!("BN_VERSION"), env!("BN_UI_KIND"));
+        } else {
+            println!("{details}");
+        }
+        return Ok(());
     }
     // These commands need no hub.
     match name {
