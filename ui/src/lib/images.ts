@@ -31,9 +31,11 @@ export function images(node: HTMLElement, generation = 0) {
   }
   function update() {
     // Inspect every link's resolved URL: the raw attribute can hide the
-    // fragment behind character references or escapes (e.g. &#9;).
-    for (const link of node.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-      const url = URL.parse(link.href)
+    // fragment behind character references or escapes (e.g. &#9;). Resolve
+    // from the attribute so SVG anchors (whose .href is not a string) and
+    // <area> links are covered too.
+    for (const link of node.querySelectorAll<Element>('a[href], area[href]')) {
+      const url = URL.parse(link.getAttribute('href')!, link.baseURI)
       if (url?.origin === location.origin && url.hash.startsWith('#bn-token=')) {
         url.hash = ''
         // Keep same-origin links root-relative so in-app navigation still

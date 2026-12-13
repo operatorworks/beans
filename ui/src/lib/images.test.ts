@@ -92,3 +92,12 @@ it('scrubs token fragments hidden by character references and keeps blob links o
   expect(href('blob')).toBe('blob:' + location.origin + '/abc')
   action.destroy()
 })
+
+it('scrubs token fragments from SVG anchors and image-map areas', () => {
+  const node = document.createElement('section')
+  node.innerHTML = '<svg><a id="svg" href="/issues/bn-5#bn-token=abc"><text>svg</text></a></svg><map name="m"><area id="area" href="/issues/bn-6?q=1#bn-token=abc"></map>'
+  const action = images(node)
+  expect(node.querySelector('#svg')!.getAttribute('href')).toBe('/issues/bn-5')
+  expect(node.querySelector('#area')!.getAttribute('href')).toBe('/issues/bn-6?q=1')
+  action.destroy()
+})
