@@ -30,14 +30,22 @@ export function images(node: HTMLElement, generation = 0) {
     } catch { /* Keep alt text for unavailable images. */ }
   }
   function update() {
-    for (const link of node.querySelectorAll<HTMLAnchorElement>('a[href*="#bn-token="]')) {
+    // Inspect every link's resolved URL: the raw attribute can hide the
+    // fragment behind character references or escapes (e.g. &#9;).
+    for (const link of node.querySelectorAll<HTMLAnchorElement>('a[href]')) {
       const url = URL.parse(link.href)
       if (url?.origin === location.origin && url.hash.startsWith('#bn-token=')) {
         url.hash = ''
         // Keep same-origin links root-relative so in-app navigation still
         // intercepts them; link.href would write the absolute URL.
-        // A path starting with "//" would be read back as protocol-relative.
-        const path = url.pathname.startsWith("//") ? '/%2F' + url.pathname.slice(2) : url.pathname
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+          // Other same-origin schemes (e.g. blob:) keep their serialized URL.
+          link.setAttribute('href', url.href)
+          continue
+        }
+        // A path starting with "//" would be read back as protocol-relative;
+        // the "/." prefix resolves to the same path on this origin.
+        const path = url.pathname.startsWith('//') ? '/.' + url.pathname : url.pathname
         link.setAttribute('href', path + url.search)
       }
     }

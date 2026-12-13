@@ -62,7 +62,8 @@ it('scrubs launch tokens from same-origin links while keeping them navigable in-
   expect(href('dot')).toBe('/issues/bn-2')
   expect(href('abs')).toBe('/wiki/page?x=1')
   expect(href('proto')).toBe('/issues/bn-3')
-  expect(href('slash')).toBe('/%2Fevil.invalid/x')
+  expect(href('slash')).toBe('/.//evil.invalid/x')
+  expect(new URL(href('slash'), origin).pathname).toBe('//evil.invalid/x')
   expect(new URL(href('slash'), origin).origin).toBe(origin)
   expect(href('ext')).toBe('https://example.invalid/issues/bn-1#bn-token=abc')
   for (const id of ['rel', 'query', 'dot', 'abs', 'proto']) {
@@ -77,4 +78,17 @@ it('scrubs launch tokens from same-origin links while keeping them navigable in-
   expect(navigate).toHaveBeenCalledWith('/issues/bn-1')
   action.destroy()
   node.remove()
+})
+
+it('scrubs token fragments hidden by character references and keeps blob links on their scheme', () => {
+  const node = document.createElement('section')
+  node.innerHTML = '<a id="tab" href="/issues/bn-1#bn-token&#9;=example">tab</a><a id="plain" href="/issues/bn-4#section">plain</a><a id="blob" href="blob:' + location.origin + '/abc#bn-token=x">blob</a>'
+  const tab = node.querySelector<HTMLAnchorElement>('#tab')!
+  expect(new URL(tab.href).hash).toBe('#bn-token=example')
+  const action = images(node)
+  const href = (id: string) => node.querySelector('#' + id)!.getAttribute('href')!
+  expect(href('tab')).toBe('/issues/bn-1')
+  expect(href('plain')).toBe('/issues/bn-4#section')
+  expect(href('blob')).toBe('blob:' + location.origin + '/abc')
+  action.destroy()
 })
