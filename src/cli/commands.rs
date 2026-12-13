@@ -263,15 +263,21 @@ fn execute_configured(
                 ..Default::default()
             },
         )?;
-        let project = if resolved.notice.is_empty() {
-            String::from_utf8(resolved.project)
-                .map_err(|_| Error::new("selected project name is not UTF-8".into()))?
-        } else {
-            String::new()
+        use crate::vault::ProjectSource;
+        let (project, source) = match resolved.project_source {
+            ProjectSource::HubWide | ProjectSource::Candidate => {
+                (String::new(), ProjectSource::HubWide)
+            }
+            source => (
+                String::from_utf8(resolved.project)
+                    .map_err(|_| Error::new("selected project name is not UTF-8".into()))?,
+                source,
+            ),
         };
         return crate::server::run(
             hub,
             project,
+            source,
             &value(sub, "host"),
             &value(sub, "port"),
             sub.get_one::<std::path::PathBuf>("launch-url-file")

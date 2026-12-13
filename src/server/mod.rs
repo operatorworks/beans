@@ -9,7 +9,7 @@ mod wire;
 use crate::{
     domain::frontmatter::Error,
     gitops::Hub,
-    vault::{Index, LoadOptions},
+    vault::{Index, LoadOptions, ProjectSource},
 };
 use axum::{
     Router,
@@ -38,6 +38,7 @@ pub struct App {
     pub write_issue: IssueWriter,
     pub hub: Hub,
     pub project: String,
+    pub project_source: ProjectSource,
     pub index: RwLock<Index>,
     pub reload: watch::Sender<u64>,
     pub shutdown: watch::Sender<bool>,
@@ -45,7 +46,11 @@ pub struct App {
     refresh_lock: std::sync::Mutex<()>,
 }
 impl App {
-    pub fn new(hub: Hub, project: String) -> Result<Arc<Self>, Error> {
+    pub fn new(
+        hub: Hub,
+        project: String,
+        project_source: ProjectSource,
+    ) -> Result<Arc<Self>, Error> {
         let options = LoadOptions {
             explicit_workflow: std::env::var_os("BN_CONFIG")
                 .filter(|s| !s.is_empty())
@@ -58,6 +63,7 @@ impl App {
             write_issue: |hub, op| hub.mutate(op),
             hub,
             project,
+            project_source,
             index: RwLock::new(index),
             reload,
             shutdown,
@@ -211,6 +217,7 @@ pub fn watcher(app: Arc<App>, stop: Arc<AtomicBool>) -> Result<std::thread::Join
 pub fn run(
     hub: Hub,
     project: String,
+    project_source: ProjectSource,
     host: &str,
     port: &str,
     output: Option<&std::path::Path>,
@@ -223,7 +230,7 @@ pub fn run(
             "the hub must be the Git worktree root for launch-file delivery".into(),
         ));
     }
-    let app = App::new(hub, project)?;
+    let app = App::new(hub, project, project_source)?;
     tokio::runtime::Runtime::new()
         .map_err(|e| Error::new(e.to_string()))?
         .block_on(async {

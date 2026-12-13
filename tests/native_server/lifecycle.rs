@@ -82,7 +82,7 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         &occupied.local_addr().unwrap().port().to_string(),
         "address already in use",
     );
-    for signal in [libc::SIGINT, libc::SIGTERM] {
+    for (signal, flag, project) in [(libc::SIGINT, None, "q"), (libc::SIGTERM, Some("p"), "p")] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         drop(listener);
@@ -90,6 +90,8 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         let out = f.root.join("serve.out");
         let mut child = Command::new(env!("CARGO_BIN_EXE_bn"))
             .env("BN_NO_UPDATE_CHECK", "1")
+            .env("BEANS_PROJECT", "q")
+            .args(flag.into_iter().flat_map(|p| ["--project", p]))
             .args([
                 "--hub",
                 f.hub.to_str().unwrap(),
@@ -124,6 +126,24 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
             .unwrap();
         let launch = fs::read_to_string(f.root.join("launch")).unwrap();
         let token = launch.trim().split_once("#bn-token=").unwrap().1;
+        let mut health = TcpStream::connect(address).unwrap();
+        health
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        write!(health, "GET /api/health HTTP/1.1\r\nHost: {address}\r\nX-Bn-Token: {token}\r\nConnection: close\r\n\r\n").unwrap();
+        let mut reply = String::new();
+        health.read_to_string(&mut reply).unwrap();
+        let (_, body) = reply.split_once("\r\n\r\n").unwrap();
+        let health: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(health["project"], project);
+        assert_eq!(
+            health["project_source"],
+            if flag.is_some() {
+                "flag"
+            } else {
+                "environment"
+            }
+        );
         write!(
             stream,
             "GET /api/events HTTP/1.1\r\nHost: {address}\r\nX-Bn-Token: {token}\r\n\r\n"
