@@ -60,7 +60,13 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         let output = child.wait_with_output().unwrap();
         let diagnostic = String::from_utf8_lossy(&output.stderr);
         assert!(!output.status.success());
-        assert!(diagnostic.to_ascii_lowercase().contains(message));
+        let diagnostic = diagnostic.to_ascii_lowercase();
+        // glibc says "Address already in use"; musl says "Address in use".
+        let occupied_port = message == "address already in use" && diagnostic.contains("address in use");
+        assert!(
+            diagnostic.contains(message) || occupied_port,
+            "expected {message:?} in diagnostic {diagnostic:?}"
+        );
         assert!(!diagnostic.contains("Serving "));
         assert!(!f.root.join("launch").exists());
     };
