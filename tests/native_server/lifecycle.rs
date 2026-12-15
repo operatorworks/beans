@@ -36,7 +36,7 @@ fn real_http_external_watcher_sse_reconnect_heartbeat_and_shutdown() {
 #[test]
 fn native_server_startup_failure_and_signals_close_active_sse() {
     let f = Fixture::new();
-    let rejects_startup = |hub: &Path, port: &str, message: &str| {
+    let rejects_startup = |hub: &Path, port: &str, messages: &[&str]| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_bn"))
             .env("BN_NO_UPDATE_CHECK", "1")
             .env("BEANS_HOME", f.root.join("home"))
@@ -60,27 +60,32 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         let output = child.wait_with_output().unwrap();
         let diagnostic = String::from_utf8_lossy(&output.stderr);
         assert!(!output.status.success());
-        assert!(diagnostic.to_ascii_lowercase().contains(message));
+        let lowered = diagnostic.to_ascii_lowercase();
+        assert!(
+            messages.iter().any(|message| lowered.contains(message)),
+            "expected one of {messages:?} in diagnostic {diagnostic:?}"
+        );
         assert!(!diagnostic.contains("Serving "));
         assert!(!f.root.join("launch").exists());
     };
     let nested = f.hub.join("nested");
     fs::create_dir_all(nested.join(".git")).unwrap();
     assert_eq!(git(&nested, &["rev-parse", "--show-prefix"]), "nested/");
-    rejects_startup(&nested, "0", "worktree root");
+    rejects_startup(&nested, "0", &["worktree root"]);
     let other = f.root.join("other");
     fs::create_dir(&other).unwrap();
     git(
         &f.hub,
         &["config", "core.worktree", other.to_str().unwrap()],
     );
-    rejects_startup(&f.hub, "0", "worktree root");
+    rejects_startup(&f.hub, "0", &["worktree root"]);
     git(&f.hub, &["config", "--unset", "core.worktree"]);
     let occupied = TcpListener::bind("127.0.0.1:0").unwrap();
     rejects_startup(
         &f.hub,
         &occupied.local_addr().unwrap().port().to_string(),
-        "address already in use",
+        // glibc says "Address already in use"; musl says "Address in use".
+        &["address already in use", "address in use"],
     );
     for signal in [libc::SIGINT, libc::SIGTERM] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
