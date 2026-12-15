@@ -62,7 +62,8 @@ fn native_server_startup_failure_and_signals_close_active_sse() {
         assert!(!output.status.success());
         let diagnostic = diagnostic.to_ascii_lowercase();
         // glibc says "Address already in use"; musl says "Address in use".
-        let occupied_port = message == "address already in use" && diagnostic.contains("address in use");
+        let occupied_port =
+            message == "address already in use" && diagnostic.contains("address in use");
         assert!(
             diagnostic.contains(message) || occupied_port,
             "expected {message:?} in diagnostic {diagnostic:?}"
