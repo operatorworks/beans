@@ -561,13 +561,14 @@ fn unchanged_close_update_and_identical_notes_have_distinct_invocation_semantics
     let head = git(&hub, &["rev-parse", "HEAD"]);
     s.ok(&["update", id, "--title", "Semantic test"]);
     assert_authored_unchanged(&hub, &head);
+    let head = git(&hub, &["rev-parse", "HEAD"]);
     for args in [
         vec!["update", id, "--title", ""],
         vec!["update", id, "--priority", "9"],
     ] {
         assert!(!s.cli(&args).status.success());
     }
-    assert_authored_unchanged(&hub, &head);
+    assert_eq!(git(&hub, &["rev-parse", "HEAD"]), head);
     s.ok(&["close", id, "-r", "completed"]);
     let head = git(&hub, &["rev-parse", "HEAD"]);
     s.ok(&["close", id, "-r", "completed"]);

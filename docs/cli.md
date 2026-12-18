@@ -331,3 +331,30 @@ operation result. Their JSON `sha`/`commit` therefore identifies that receipt
 commit. Reusing the same ID makes no additional commit. Plan publication with an explicit operation ID leaves the input bundle unchanged
 so a retry reads identical bytes. Without an explicit ID, publication refreshes
 the local revision; retain the original input bytes to retry its generated ID.
+
+Recovery also retains an explicit incomplete operation record when `bn sync`
+commits a partial Apply. That identity blocks automatic reapplication in every
+clone; `synced: true` means the history was published, not that an incomplete
+mutation finished. Completed records are written only after all explicitly
+owned paths are staged (including destinations matched by Git ignore rules).
+Initial and recovery rebases refuse to publish a distinct authored effect that
+Git folded into another writer's identical patch: the pre-rebase local history
+is restored, the error describes the folded operation, and writers must stop
+for manual event reconciliation. Conflicts requiring manual reconciliation have
+`retryable: false`.
+
+A same-ID offline result can adopt the authoritative remote result when the
+only local commit is proven to be that equivalent operation. Unrelated local
+history is preserved and requires manual reconciliation. Caller retries always
+receive fresh invocation ownership and never reapply a completed saved result
+merely because publication raced again.
+
+`recovery_env` maps environment-variable names to arrays of raw byte values.
+For a hub path that cannot be represented in UTF-8, recovery argv omits `--hub`
+and supplies its exact bytes through `recovery_env.BEANS_HUB`. Apply those bytes
+to the child environment before executing recovery argv (for example, using
+Python's `os.environb` and `os.execvpe`). Never decode them with replacement.
+Batch handoff restore, like batch close, requires one target when using an
+explicit operation ID. Close suggestions are stored with the original result.
+Post-publication local plan writeback failures retain the published receipt and
+report `local_revision_refreshed: false` in JSON.

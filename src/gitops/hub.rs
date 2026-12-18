@@ -59,10 +59,18 @@ impl Hub {
         replay: bool,
     ) -> Result<Option<String>, Error> {
         let nonce = &record.nonce;
-        if let Some(existing) = self.operation_record(&record.operation_id)? {
-            record.check(&existing)?;
+        let existing = self.operation_record(&record.operation_id)?;
+        if let Some(existing) = &existing {
+            record.check(existing)?;
+            if !existing.completed {
+                return Err(Error::new(
+                    "operation has preserved partial effects; reconcile manually before retry"
+                        .into(),
+                )
+                .categorized(ErrorCategory::GitConflict));
+            }
             if !replay || existing.nonce != record.nonce {
-                op.restore_result(existing.output)?;
+                op.restore_result(existing.output.clone())?;
                 return Ok(Some(self.operation_commit(&record.operation_id)?));
             }
         }
@@ -82,7 +90,7 @@ impl Hub {
             super::diagnostics::result(&apply),
             None,
         );
-        let mut paths = apply?;
+        let paths = apply?;
         if paths.iter().any(|p| {
             p.is_absolute()
                 || p.components()
@@ -90,18 +98,58 @@ impl Hub {
         }) {
             return Err(Error::new("operation returned unsafe staging path".into()));
         }
+        // Stage every explicitly owned authored path first, including ignored
+        // destinations. A staging failure must never leave a completed result.
+        if !paths.is_empty() {
+            let mut args = vec![
+                std::ffi::OsString::from("add"),
+                "-f".into(),
+                "-A".into(),
+                "--".into(),
+            ];
+            args.extend(paths.iter().map(|p| p.as_os_str().to_owned()));
+            self.raw_git(args, "add")?.checked("add")?;
+        }
+        let authored = self.raw_git(["diff", "--cached", "--quiet"], "diff")?;
+        let had_effects = match authored.status.code() {
+            Some(0) => false,
+            Some(1) => true,
+            _ => return Err(authored.checked("diff").unwrap_err()),
+        };
+        // Recovery may expose a completed record only after this staging phase.
+        use std::os::unix::ffi::OsStrExt;
+        let journal = serde_json::json!({"subject":op.subject(),"nonce":nonce,"operation_id":record.operation_id,"paths":paths.iter().map(|p|p.as_os_str().as_bytes()).collect::<Vec<_>>()});
+        self.state.write(
+            "op-journal.json",
+            &serde_json::to_vec(&journal).map_err(|e| Error::new(e.to_string()))?,
+        )?;
         let mut completed = record.clone();
+        completed.completed = true;
         completed.output = op.result();
+        completed.had_effects = had_effects;
+        if !had_effects
+            && existing
+                .as_ref()
+                .is_some_and(|r| r.output == completed.output)
+        {
+            return Ok(None);
+        }
         let path = receipt::record_path(&record.operation_id);
         crate::gitops::write_hub_file(
             &self.dir,
             &path,
             &serde_json::to_vec(&completed).map_err(|e| Error::new(e.to_string()))?,
         )?;
-        paths.push(path);
-        let mut args = vec![std::ffi::OsString::from("add"), "-A".into(), "--".into()];
-        args.extend(paths.into_iter().map(PathBuf::into_os_string));
-        self.raw_git(args, "add")?.checked("add")?;
+        self.raw_git(
+            [
+                std::ffi::OsStr::new("add"),
+                std::ffi::OsStr::new("-f"),
+                std::ffi::OsStr::new("--"),
+                path.as_os_str(),
+            ],
+            "add",
+        )?
+        .checked("add")?;
         // diff --exit-code's 1 means differences; all other errors are fatal.
         let out = self.raw_git(["diff", "--cached", "--quiet"], "diff")?;
         match out.status.code() {
@@ -265,6 +313,7 @@ impl Hub {
         let mut budget = AttemptBudget::for_mutation();
         while take_push_attempt(&mut budget) {
             self.git(&["fetch", "--quiet", "origin"])?;
+            self.reconcile_completed_operations()?;
             self.rebase()?;
             super::diagnostics::emit(
                 self.executor.policy.diagnostics,

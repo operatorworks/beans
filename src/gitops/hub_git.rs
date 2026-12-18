@@ -122,6 +122,11 @@ impl Hub {
             return Ok(());
         }
         let recovered = self.state.exists("op-journal.json")?;
+        let nonce = if recovered {
+            self.recover_operation_record()?
+        } else {
+            None
+        };
         self.git(&["add", "-A"])?;
         self.commit(
             if recovered {
@@ -129,7 +134,7 @@ impl Hub {
             } else {
                 "bn: hand edits"
             },
-            None,
+            nonce.as_deref(),
         )?;
         Ok(())
     }
@@ -158,6 +163,8 @@ impl Hub {
             })
     }
     pub(super) fn rebase(&self) -> Result<(), Error> {
+        let before = self.git(&["rev-parse", "HEAD"])?;
+        let protected = self.protected_operations()?;
         if let Err(e) = self.git(&["rebase", "--quiet", &self.remote_ref()]) {
             self.abort_rebase(&e)?;
             let error = e.context(
@@ -169,7 +176,7 @@ impl Hub {
                 error
             });
         }
-        Ok(())
+        self.check_rebased_operations(&before, &protected)
     }
     pub(super) fn remote_ref(&self) -> String {
         format!("origin/{}", self.branch)

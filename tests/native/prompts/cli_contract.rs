@@ -690,7 +690,7 @@ fn prompt_json_fixture_and_failure_atomicity_are_exact() {
         if !output.stdout.is_empty() {
             assert_failure_receipt(&output);
         }
-        assert_authored_unchanged(&s.path("home/hub"), &head);
+        assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
         assert_eq!(fs::read(&path).unwrap(), bytes);
     }
 }

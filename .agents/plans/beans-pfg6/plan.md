@@ -20,3 +20,13 @@ maintainability through Codex subscription CLI only; fix verified findings.
 Commit locally, restore generated UI assets, verify a bundle containing branch
 commits off origin/main, and record evidence in ../STATUS-sol.md. No real hub
 access, push, PR, merge, release, or feature flag.
+
+
+Review refinements: keep caller retries publication-only with fresh invocation
+ownership; stage owned paths before completed metadata; publish incomplete
+recovery identities as blockers. Reconcile a proven single equivalent offline
+commit with the authoritative remote result. Preserve unowned history and stop
+rebases that fold distinct authored effects. Save issue scope/path/suggestions,
+retain post-publication error receipts and native recovery path bytes, and teach
+the skill barrier to validate the exact accompanying operation result. Native
+Verus is unavailable on this aarch64 host; execute coverage controls separately.

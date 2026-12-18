@@ -170,7 +170,7 @@ fn handoff_archive_dry_run_validates_batches_and_emits_json_without_effects() {
         args.push("--dry-run");
         assert!(!s.cli(&args).status.success());
     }
-    assert_authored_unchanged(&s.path("home/hub"), &head);
+    assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
     assert!(git(&s.path("home/hub"), &["status", "--porcelain"]).is_empty());
     assert_eq!(
         json(

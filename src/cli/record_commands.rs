@@ -209,6 +209,11 @@ pub fn execute(
     } else {
         vec![reference]
     };
+    if hub.operation_id.is_some() && ids.len() > 1 {
+        return Err(Error::new(
+            "--operation-id requires one mutation target per invocation".into(),
+        ));
+    }
     for id in ids {
         let mut scope = resolved.clone();
         if action == "restore"

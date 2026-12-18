@@ -49,6 +49,9 @@ pub struct IssueMutation {
     pub explicit_workflow: Option<PathBuf>,
     pub id: String,
     pub fields: IssueFields,
+    pub path: String,
+    pub suggest_next: bool,
+    pub next_ready: Vec<serde_json::Value>,
     log: LogEntry,
     log_applied: bool,
     created_once: bool,
@@ -111,6 +114,9 @@ impl IssueMutation {
             explicit_workflow,
             id: String::new(),
             fields: IssueFields::default(),
+            path: String::new(),
+            suggest_next: false,
+            next_ready: Vec::new(),
             log,
             log_applied: false,
             created_once: false,
@@ -119,14 +125,20 @@ impl IssueMutation {
 }
 impl Operation for IssueMutation {
     fn intent(&self) -> serde_json::Value {
-        serde_json::json!({"kind":"issue","project":self.resolved.project,"reference":self.reference,"change":self.change,"fields":self.fields})
+        serde_json::json!({"kind":"issue","actor":self.actor,"project":self.resolved.project,"reference":self.reference,"change":self.change,"fields":self.fields,"suggest_next":self.suggest_next})
     }
     fn result(&self) -> serde_json::Value {
-        serde_json::json!({"id":self.id})
+        serde_json::json!({"id":self.id,"project":self.resolved.project,"path":self.path,"next_ready":self.next_ready})
     }
     fn restore_result(&mut self, value: serde_json::Value) -> Result<(), Error> {
         self.id = serde_json::from_value(value["id"].clone())
             .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        self.path =
+            serde_json::from_value(value["path"].clone()).map_err(|e| Error::new(e.to_string()))?;
+        self.resolved.project = serde_json::from_value(value["project"].clone())
+            .map_err(|e| Error::new(e.to_string()))?;
+        self.next_ready = serde_json::from_value(value["next_ready"].clone())
+            .map_err(|e| Error::new(e.to_string()))?;
         Ok(())
     }
 
@@ -165,6 +177,16 @@ impl Operation for IssueMutation {
                 explicit_workflow: self.explicit_workflow.clone(),
             },
         )?;
+        let capture_suggestions = self.suggest_next && !self.log_applied;
+        let before_ready: std::collections::HashSet<_> = if capture_suggestions {
+            index
+                .ready(&self.resolved.project, false)
+                .iter()
+                .filter_map(|n| n.graph.id.clone())
+                .collect()
+        } else {
+            Default::default()
+        };
         let workflow = index.workflow_for(&self.resolved.project);
         let (mut document, relative) = match &self.change {
             IssueChange::Create {
@@ -268,6 +290,7 @@ impl Operation for IssueMutation {
             }
         };
         let workflow = index.workflow_for(&self.resolved.project);
+        self.path = relative.to_string_lossy().into_owned();
         let original_metadata = document.metadata.clone();
         let original_description = document.description.clone();
         if matches!(self.change, IssueChange::Close(_))
@@ -440,9 +463,40 @@ impl Operation for IssueMutation {
             }
             write_hub_file(hub, &destination, &bytes)?;
             crate::gitops::remove_hub_file(hub, &relative)?;
+            self.path = destination.to_string_lossy().into_owned();
             paths.push(destination);
         } else {
             write_hub_file(hub, &relative, &bytes)?;
+        }
+        if capture_suggestions {
+            let after = Index::load_snapshot(
+                hub,
+                LoadOptions {
+                    explicit_workflow: self.explicit_workflow.clone(),
+                },
+            )?;
+            self.next_ready = after
+                .ready(&self.resolved.project, false)
+                .into_iter()
+                .filter(|n| {
+                    n.graph
+                        .id
+                        .as_ref()
+                        .is_some_and(|id| !before_ready.contains(id))
+                })
+                .map(|n| {
+                    let crate::vault::NoteData::Issue(d) = &n.data else {
+                        unreachable!()
+                    };
+                    let mut value = serde_json::to_value(&d.metadata).unwrap();
+                    value["description"] = serde_json::json!(d.description.to_string());
+                    value["log"] = serde_json::json!(d.log);
+                    value["path"] = serde_json::json!(String::from_utf8_lossy(&n.graph.path));
+                    value["body"] = serde_json::json!(String::from_utf8_lossy(&n.body));
+                    value["project"] = serde_json::json!(String::from_utf8_lossy(&n.project));
+                    value
+                })
+                .collect();
         }
         self.created_once = true;
         paths.push(relative);
@@ -655,6 +709,9 @@ mod receipt_tests {
             changed.fields = field;
             assert_ne!(original, changed.intent());
         }
+        let mut other_actor = make();
+        other_actor.actor = "different".into();
+        assert_ne!(original, other_actor.intent());
         let mut other_project = make();
         other_project.resolved.project = b"another".to_vec();
         assert_ne!(original, other_project.intent());

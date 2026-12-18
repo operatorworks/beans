@@ -75,13 +75,17 @@ pub fn execute(
                 == Some(&original)
         {
             current.plan.as_mut().unwrap().updated = op.updated.clone();
-            crate::gitops::write_file(
-                &PathBuf::from(&dir).join("plan.md"),
-                &plan::revise_manifest(
-                    &original.files[b"plan.md".as_slice()],
-                    current.plan.as_ref().unwrap(),
-                )?,
-            )?;
+            let writeback = plan::revise_manifest(
+                &original.files[b"plan.md".as_slice()],
+                current.plan.as_ref().unwrap(),
+            )
+            .and_then(|bytes| {
+                crate::gitops::write_file(&PathBuf::from(&dir).join("plan.md"), &bytes)
+            });
+            writeback.map_err(|e| {
+                let response = serde_json::json!({"error":e.to_string(),"receipt":result.receipt,"local_revision_refreshed":false});
+                e.with_receipt(serde_json::json!(result.receipt)).with_response(response)
+            })?;
             refreshed = true;
         }
         return output(

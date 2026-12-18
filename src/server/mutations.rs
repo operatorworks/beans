@@ -81,7 +81,31 @@ pub(super) fn mutate(
             )
         }
         ["api", "issues", id, tail @ ..] => {
-            let Some(n) = index.note_by_id(NoteKind::Issue, id.as_bytes()) else {
+            let project = if let Some(n) = index.note_by_id(NoteKind::Issue, id.as_bytes()) {
+                String::from_utf8_lossy(&n.project).into_owned()
+            } else if let Some(operation_id) = input.operation_id.as_deref() {
+                let saved = match app.hub.saved_operation_result(operation_id) {
+                    Ok(saved) => saved,
+                    Err(e) => return failure(e),
+                };
+                let Some(saved) = saved else {
+                    return error(404, "not_found", "issue not found");
+                };
+                let project: Vec<u8> = match serde_json::from_value(saved["project"].clone()) {
+                    Ok(project) => project,
+                    Err(_) => {
+                        return error(
+                            409,
+                            "operation_conflict",
+                            "operation does not identify an issue mutation",
+                        );
+                    }
+                };
+                match String::from_utf8(project) {
+                    Ok(project) => project,
+                    Err(_) => return error(409, "operation_conflict", "invalid saved project"),
+                }
+            } else {
                 return error(404, "not_found", "issue not found");
             };
             let change = match tail {
@@ -120,11 +144,7 @@ pub(super) fn mutate(
                 }
                 _ => return error(404, "not_found", "API route not found"),
             };
-            (
-                String::from_utf8_lossy(&n.project).into_owned(),
-                id.to_string(),
-                change,
-            )
+            (project, id.to_string(), change)
         }
         _ => return error(404, "not_found", "API route not found"),
     };
@@ -148,7 +168,7 @@ pub(super) fn mutate(
         note: input.note,
         kind: input
             .kind
-            .filter(|_| !matches!(op.change, IssueChange::Dependency { .. })),
+            .filter(|_| matches!(op.change, IssueChange::Update { .. })),
         description: input.description,
         assignee: input.assignee,
         parent: input.parent,
@@ -167,13 +187,7 @@ pub(super) fn mutate(
                     e
                 });
             }
-            let path = app
-                .index
-                .read()
-                .unwrap()
-                .note_by_id(NoteKind::Issue, op.id.as_bytes())
-                .map(|n| String::from_utf8_lossy(&n.graph.path).into_owned())
-                .unwrap_or_default();
+            let path = &op.path;
             (if create {StatusCode::CREATED} else {StatusCode::OK},Json(json!({"id":op.id,"path":path,"commit":result.sha,"receipt":result.receipt,"pushed":result.pushed,"message":result.message}))).into_response()
         }
         Err(e) => failure(e),

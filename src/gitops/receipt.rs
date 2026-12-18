@@ -28,6 +28,7 @@ pub struct Receipt {
     pub retryable: bool,
     pub recovery: Vec<String>,
     pub result: Value,
+    pub recovery_env: std::collections::BTreeMap<String, Vec<u8>>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Record {
@@ -36,6 +37,8 @@ pub(super) struct Record {
     pub nonce: String,
     pub output: Value,
     pub apply_started: bool,
+    pub had_effects: bool,
+    pub completed: bool,
 }
 impl Record {
     pub(super) fn check(&self, existing: &Self) -> Result<(), Error> {
@@ -52,6 +55,20 @@ impl Record {
 }
 pub(super) fn record_path(id: &str) -> PathBuf {
     PathBuf::from(".bn-operations").join(format!("{id}.json"))
+}
+fn validate_id(id: &str) -> Result<(), Error> {
+    if id.is_empty()
+        || id.len() > 128
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+    {
+        return Err(Error::new(
+            "operation ID must contain 1 to 128 ASCII letters, digits, hyphens or underscores"
+                .into(),
+        ));
+    }
+    Ok(())
 }
 fn state_name(id: &str) -> String {
     format!("operation-{id}.json")
@@ -71,10 +88,94 @@ pub(super) fn backoff(attempt: u8) -> Result<(), Error> {
     Ok(())
 }
 impl Hub {
+    fn pending_operation_records(&self) -> Result<Vec<Record>, Error> {
+        let remote = self.remote_ref();
+        let paths = self.git(&[
+            "diff",
+            "--name-only",
+            &format!("{remote}...HEAD"),
+            "--",
+            ".bn-operations",
+        ])?;
+        let mut records = Vec::new();
+        for path in paths.lines() {
+            let Some(id) = path
+                .strip_prefix(".bn-operations/")
+                .and_then(|p| p.strip_suffix(".json"))
+            else {
+                return Err(Error::new("invalid operation result path".into()));
+            };
+            validate_id(id)?;
+            if let Some(record) = self.operation_record(id)? {
+                records.push(record);
+            }
+        }
+        Ok(records)
+    }
+    /// A completed remote intent may supersede only one proven equivalent local
+    /// commit. This is result reconciliation, never permission to replay an old run.
+    pub(super) fn reconcile_completed_operations(&self) -> Result<(), Error> {
+        for local in self.pending_operation_records()? {
+            let Some(remote) = self.operation_record_at(&local.operation_id, &self.remote_ref())?
+            else {
+                continue;
+            };
+            local.check(&remote)?;
+            if !local.completed || !remote.completed {
+                return Err(
+                    Error::new("partial operation requires manual reconciliation".into())
+                        .categorized(ErrorCategory::GitConflict),
+                );
+            }
+            let head = self.git(&["rev-parse", "HEAD"])?;
+            if self.operation_commit(&local.operation_id)? != head
+                || self.owned_head(&local.nonce)?.as_ref() != Some(&head)
+                || !self.worktree_clean()?
+            {
+                return Err(Error::new("equivalent remote operation exists but unrelated local history requires manual reconciliation".into()).categorized(ErrorCategory::GitConflict));
+            }
+            self.git(&["reset", "--hard", "--quiet", &self.remote_ref()])?;
+        }
+        Ok(())
+    }
+    pub(super) fn protected_operations(&self) -> Result<Vec<Record>, Error> {
+        self.pending_operation_records()
+            .map(|records| records.into_iter().filter(|r| r.had_effects).collect())
+    }
+    pub(super) fn check_rebased_operations(
+        &self,
+        before: &str,
+        records: &[Record],
+    ) -> Result<(), Error> {
+        for record in records {
+            let folded = self
+                .operation_record(&record.operation_id)?
+                .is_some_and(|r| r.nonce == record.nonce)
+                && !self.operation_effect_present(record)?;
+            if folded {
+                if !self.worktree_clean()? {
+                    return Err(Error::new(
+                        "hub changed while checking rebase; preserve files and reconcile manually"
+                            .into(),
+                    )
+                    .categorized(ErrorCategory::GitConflict));
+                }
+                // Restore the exact pre-rebase history, including all unowned
+                // commits. The attempted transform must not publish a lost event.
+                self.git(&["reset", "--hard", "--quiet", before])?;
+                return Err(Error::new(format!("rebase folded authored effect for operation {}; restored pre-rebase history; reconcile the distinct events manually", record.operation_id)).categorized(ErrorCategory::GitConflict));
+            }
+        }
+        Ok(())
+    }
+
     /// A receipt-only diff must not hide Git folding an identical authored event
     /// into another writer's commit. Re-evaluate that invocation's own event.
     pub(super) fn operation_effect_present(&self, record: &Record) -> Result<bool, Error> {
-        let sha = self.operation_commit(&record.operation_id)?;
+        self.operation_effect_present_at(&record.operation_id, "HEAD")
+    }
+    fn operation_effect_present_at(&self, id: &str, revision: &str) -> Result<bool, Error> {
+        let sha = self.operation_commit_at(id, revision)?;
         let out = self
             .raw_git(
                 [
@@ -94,29 +195,147 @@ impl Hub {
     }
 
     pub(super) fn operation_record(&self, id: &str) -> Result<Option<Record>, Error> {
+        self.operation_record_at(id, "HEAD")
+    }
+    pub(super) fn operation_record_at(
+        &self,
+        id: &str,
+        revision: &str,
+    ) -> Result<Option<Record>, Error> {
         let path = record_path(id);
-        let spec = format!("HEAD:{}", path.display());
-        let exists = self.raw_git(["cat-file", "-e", &spec], "cat-file")?;
-        if !exists.status.success() {
-            // A missing path is distinct from an interrupted Git process.
-            if exists.status.code() == Some(128) {
-                return Ok(None);
-            }
-            exists.checked("cat-file")?;
+        let path = path.to_string_lossy();
+        let tree = self
+            .raw_git(["ls-tree", "-z", revision, "--", &path], "ls-tree")?
+            .checked("ls-tree")?;
+        if tree.stdout.is_empty() {
+            return Ok(None);
         }
-        let out = self.raw_git(["show", &spec], "show")?.checked("show")?;
-        serde_json::from_slice(&out.stdout)
-            .map(Some)
-            .map_err(|e| Error::new(format!("invalid operation record: {e}")))
+        let split = tree
+            .stdout
+            .iter()
+            .position(|b| *b == b'\t')
+            .ok_or_else(|| Error::new("invalid operation tree entry".into()))?;
+        let metadata = &tree.stdout[..split];
+        let name = &tree.stdout[split + 1..];
+        if name != [path.as_bytes(), &[0]].concat() || !metadata.starts_with(b"100644 blob ") {
+            return Err(Error::new(
+                "operation record must be an ordinary immutable file".into(),
+            ));
+        }
+        let oid = std::str::from_utf8(&metadata[b"100644 blob ".len()..])
+            .map_err(|e| Error::new(e.to_string()))?;
+        let out = self
+            .raw_git(["cat-file", "blob", oid], "cat-file")?
+            .checked("cat-file")?;
+        let record: Record = serde_json::from_slice(&out.stdout)
+            .map_err(|e| Error::new(format!("invalid operation record: {e}")))?;
+        if record.operation_id != id {
+            return Err(Error::new(
+                "operation record identity differs from its path".into(),
+            ));
+        }
+        Ok(Some(record))
+    }
+    /// Saved scope/output permits adapters to validate retries after deletion.
+    pub fn saved_operation_result(&self, id: &str) -> Result<Option<Value>, Error> {
+        validate_id(id)?;
+        let _lock = self.lock()?;
+        self.operation_record(id)
+            .map(|record| record.map(|r| r.output))
     }
     pub(super) fn operation_commit(&self, id: &str) -> Result<String, Error> {
+        self.operation_commit_at(id, "HEAD")
+    }
+    fn operation_commit_at(&self, id: &str, revision: &str) -> Result<String, Error> {
         self.git(&[
             "log",
             "-1",
             "--format=%H",
+            revision,
             "--",
             &record_path(id).to_string_lossy(),
         ])
+    }
+    pub(super) fn recover_operation_record(&self) -> Result<Option<String>, Error> {
+        let journal: Value = serde_json::from_slice(&self.state.read("op-journal.json")?)
+            .map_err(|e| Error::new(format!("invalid recovery journal: {e}")))?;
+        let Some(id) = journal["operation_id"].as_str() else {
+            return Ok(None);
+        };
+        validate_id(id)?;
+        if self.operation_record(id)?.is_some() {
+            return Ok(None);
+        };
+        let mut reserved: Record = serde_json::from_slice(&self.state.read(&state_name(id))?)
+            .map_err(|e| Error::new(e.to_string()))?;
+        let path = record_path(id);
+        let mut completed = None;
+        if self.dir.join(&path).symlink_metadata().is_ok() {
+            self.raw_git(
+                [
+                    std::ffi::OsStr::new("add"),
+                    std::ffi::OsStr::new("-f"),
+                    std::ffi::OsStr::new("--"),
+                    path.as_os_str(),
+                ],
+                "add",
+            )?
+            .checked("add")?;
+            let tree = self.git(&["write-tree"])?;
+            if let Some(record) = self.operation_record_at(id, &tree)? {
+                reserved.check(&record)?;
+                if record.nonce != reserved.nonce {
+                    return Err(Error::new("operation recovery nonce mismatch".into()));
+                }
+                if record.completed && journal["paths"].is_array() {
+                    completed = Some(record);
+                }
+            }
+        }
+        if completed.is_some() {
+            use std::os::unix::ffi::OsStringExt;
+            let paths: Vec<Vec<u8>> = serde_json::from_value(journal["paths"].clone())
+                .map_err(|e| Error::new(e.to_string()))?;
+            let mut args = vec![
+                std::ffi::OsString::from("add"),
+                "-f".into(),
+                "-A".into(),
+                "--".into(),
+            ];
+            for bytes in paths {
+                let path = PathBuf::from(std::ffi::OsString::from_vec(bytes));
+                if path.is_absolute()
+                    || path
+                        .components()
+                        .any(|c| !matches!(c, std::path::Component::Normal(_)))
+                {
+                    return Err(Error::new("unsafe recovery staging path".into()));
+                }
+                args.push(path.into_os_string());
+            }
+            if args.len() > 4 {
+                self.raw_git(args, "add")?.checked("add")?;
+            }
+        } else {
+            reserved.completed = false;
+            reserved.output = Value::Null;
+            crate::gitops::write_hub_file(
+                &self.dir,
+                &path,
+                &serde_json::to_vec(&reserved).map_err(|e| Error::new(e.to_string()))?,
+            )?;
+            self.raw_git(
+                [
+                    std::ffi::OsStr::new("add"),
+                    std::ffi::OsStr::new("-f"),
+                    std::ffi::OsStr::new("--"),
+                    path.as_os_str(),
+                ],
+                "add",
+            )?
+            .checked("add")?;
+        }
+        Ok(Some(reserved.nonce))
     }
     fn save_operation(&self, record: &Record) -> Result<(), Error> {
         self.state.write(
@@ -144,13 +363,15 @@ impl Hub {
             recovery_instructions: match publication {
                 Publication::Published => "Publication confirmed; retry with this ID and identical intent returns the saved result.",
                 Publication::Rejected => "This ID already names another intent. Use the original intent to retrieve its result, or choose a new ID for a new mutation.",
-                _ if completed.is_some() => "Run recovery argv to publish retained history, then repeat the original mutation with this operation ID and identical intent.",
-                _ if record.apply_started => "Stop writers and inspect preserved files and op-journal.json. Recovery argv preserves and publishes partial work; it cannot prove completion. Retry this ID only after a complete operation record is recovered; never use a new ID blindly.",
+                _ if completed.as_ref().is_some_and(|r| r.completed) => "Run recovery argv to publish retained history, then repeat the original mutation with this operation ID and identical intent.",
+                _ if record.apply_started || completed.is_some() => "Stop writers and inspect preserved files and op-journal.json. Recovery argv preserves and publishes partial work; it cannot prove completion. Retry this ID only after a complete operation record is recovered; never use a new ID blindly.",
                 _ => "Fix the reported pre-Apply error and retry the original mutation with this operation ID and identical intent.",
             }.into(),
-            retryable: publication != Publication::Rejected && (completed.is_some() || !record.apply_started),
+            retryable: publication != Publication::Rejected && (completed.as_ref().is_some_and(|r| r.completed) || (completed.is_none() && !record.apply_started)),
             recovery: if matches!(publication, Publication::Published | Publication::Rejected | Publication::NotApplied) {
                 vec![]
+            } else if self.dir.to_str().is_none() {
+                vec!["bn".into(), "--branch".into(), self.branch.clone(), "sync".into()]
             } else {
                 vec![
                     "bn".into(),
@@ -161,6 +382,10 @@ impl Hub {
                     "sync".into(),
                 ]
             },
+            recovery_env: if !matches!(publication, Publication::Published | Publication::Rejected | Publication::NotApplied) && self.dir.to_str().is_none() {
+                use std::os::unix::ffi::OsStrExt;
+                [("BEANS_HUB".into(), self.dir.as_os_str().as_bytes().to_vec())].into()
+            } else { Default::default() },
             result: completed.map(|r| r.output).unwrap_or(Value::Null),
         }
     }
@@ -179,17 +404,7 @@ impl Hub {
             Some(id) => id.to_owned(),
             None => random_id()?,
         };
-        if id.is_empty()
-            || id.len() > 128
-            || !id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
-        {
-            return Err(Error::new(
-                "operation ID must contain 1 to 128 ASCII letters, digits, hyphens or underscores"
-                    .into(),
-            ));
-        }
+        validate_id(&id)?;
         let intent = json!({"schema":1,"actor":self.actor,"intent":op.intent()});
         let digest = format!(
             "sha256:{}",
@@ -204,17 +419,36 @@ impl Hub {
             nonce: random_id()?,
             output: Value::Null,
             apply_started: false,
+            had_effects: false,
+            completed: false,
         };
         let _lock = self
             .lock()
             .map_err(|e| e.with_receipt(json!(self.receipt(&record, Publication::NotApplied))))?;
         let run = (|| {
+            let committed = self.operation_record(&record.operation_id)?;
+            if let Some(existing) = &committed {
+                record.check(existing)?;
+                if !existing.completed {
+                    return Err(Error::new(
+                        "operation has preserved partial effects; reconcile manually before retry"
+                            .into(),
+                    )
+                    .categorized(ErrorCategory::GitConflict));
+                }
+            }
             let name = state_name(&record.operation_id);
             if self.state.exists(&name)? {
                 let previous: Record = serde_json::from_slice(&self.state.read(&name)?)
                     .map_err(|e| Error::new(e.to_string()))?;
-                record.check(&previous)?;
-                record = previous;
+                // An authoritative completed record can replace an unapplied
+                // provisional reservation. Invocation ownership is always fresh.
+                if committed.is_none() || previous.apply_started {
+                    record.check(&previous)?;
+                }
+                if previous.intent_digest == record.intent_digest {
+                    record.apply_started = previous.apply_started;
+                }
                 if record.apply_started && self.operation_record(&record.operation_id)?.is_none() {
                     return Err(Error::new("interrupted operation: inspect preserved files and journal, run receipt recovery sync, then retry the same operation ID; do not repeat with a new ID".into()));
                 }
@@ -225,7 +459,10 @@ impl Hub {
             self.commit_strays()?;
             if !self.no_sync {
                 match self.git(&["fetch", "--quiet", "origin"]) {
-                    Ok(_) => self.rebase()?,
+                    Ok(_) => {
+                        self.reconcile_completed_operations()?;
+                        self.rebase()?;
+                    }
                     Err(e)
                         if matches!(
                             e.category(),
@@ -247,6 +484,13 @@ impl Hub {
             if let Some(existing) = self.operation_record(&record.operation_id)? {
                 record.check(&existing)?;
                 // A repeated ID returns the recorded output without running Apply.
+                if !existing.completed {
+                    return Err(Error::new(
+                        "operation has preserved partial effects; reconcile manually before retry"
+                            .into(),
+                    )
+                    .categorized(ErrorCategory::GitConflict));
+                }
                 op.restore_result(existing.output.clone())?;
             }
             record.apply_started = true;
@@ -275,12 +519,16 @@ impl Hub {
             Err(e) => {
                 let publication = if e.category() == Some(ErrorCategory::OperationConflict) {
                     Publication::Rejected
-                } else if record.apply_started {
+                } else if record.apply_started || e.category() == Some(ErrorCategory::GitConflict) {
                     Publication::Unknown
                 } else {
                     Publication::NotApplied
                 };
-                let receipt = self.receipt(&record, publication);
+                let mut receipt = self.receipt(&record, publication);
+                if e.category() == Some(ErrorCategory::GitConflict) {
+                    receipt.retryable = false;
+                    receipt.recovery_instructions = "Stop writers and reconcile the preserved local commits with origin manually before running recovery argv. Automatic replay is blocked; do not substitute a new operation ID.".into();
+                }
                 let error = match self.save_receipt(&receipt) {
                     Ok(()) => e,
                     Err(save) => save.context(e.as_bytes()),
@@ -302,6 +550,8 @@ mod tests {
             nonce: "nonce".into(),
             output: Value::Null,
             apply_started: false,
+            had_effects: false,
+            completed: false,
         };
         let mut changed = record.clone();
         changed.nonce = "another invocation".into();

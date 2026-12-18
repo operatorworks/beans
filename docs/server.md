@@ -124,3 +124,7 @@ publication state and recovery argv. Reusing an ID with different typed intent
 returns HTTP 409 `operation_conflict`. IDs are scoped to the hub, and actor is
 part of the digest; equal CLI/HTTP issue intents under the same actor share the
 same reservation. Request IDs never mutate shared server configuration.
+
+Issue result records retain the original project and path. An explicit-ID retry
+can therefore validate its intent and return the saved result after issue
+deletion; it does not recreate the deleted issue. Changed intent remains a 409.

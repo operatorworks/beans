@@ -70,7 +70,7 @@ impl ContentMutation {
 }
 impl Operation for ContentMutation {
     fn intent(&self) -> serde_json::Value {
-        serde_json::json!({"kind":"content","project":self.resolved.project,"remote":self.resolved.repo_remote,"change":self.change})
+        serde_json::json!({"kind":"content","actor":self.actor,"project":self.resolved.project,"remote":self.resolved.repo_remote,"change":self.change})
     }
     fn result(&self) -> serde_json::Value {
         serde_json::json!({"id":self.id,"project_snapshot":self.project_snapshot})
