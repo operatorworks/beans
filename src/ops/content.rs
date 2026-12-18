@@ -70,7 +70,23 @@ impl ContentMutation {
 }
 impl Operation for ContentMutation {
     fn intent(&self) -> serde_json::Value {
-        serde_json::json!({"kind":"content","actor":self.actor,"project":self.resolved.project,"remote":self.resolved.repo_remote,"change":self.change})
+        let global = matches!(
+            self.change,
+            ContentChange::Remember { global: true, .. }
+                | ContentChange::Forget { global: true, .. }
+                | ContentChange::Doc { global: true, .. }
+        );
+        let project = if global {
+            &[][..]
+        } else {
+            self.resolved.project.as_slice()
+        };
+        let remote = if matches!(self.change, ContentChange::Project { .. }) {
+            Some(&self.resolved.repo_remote)
+        } else {
+            None
+        };
+        serde_json::json!({"kind":"content","actor":self.actor,"project":project,"remote":remote,"change":self.change})
     }
     fn result(&self) -> serde_json::Value {
         serde_json::json!({"id":self.id,"project_snapshot":self.project_snapshot})

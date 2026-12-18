@@ -1032,3 +1032,39 @@ fn http_publication_failure_receipt_retries_the_same_created_issue() {
     assert_eq!(retry["id"], first["receipt"]["result"]["id"]);
     assert_eq!(retry["commit"], first["receipt"]["local_commit"]);
 }
+
+#[test]
+fn stale_http_clone_fetches_saved_scope_before_returning_missing_issue() {
+    let mut f = Fixture::new();
+    let stale = f.root.join("stale");
+    git(
+        &f.root,
+        &[
+            "clone",
+            f.root.join("remote.git").to_str().unwrap(),
+            stale.to_str().unwrap(),
+        ],
+    );
+    let before = git(&stale, &["rev-parse", "HEAD"]);
+    let a = Server::new(&f);
+    let (code, created) = a.json(
+        "POST",
+        "/api/projects/p/issues",
+        json!({"title":"Remote deleted target"}),
+    );
+    assert_eq!(code, 201);
+    let id = created["id"].as_str().unwrap();
+    let route = format!("/api/issues/{id}/notes");
+    let input = json!({"operation_id":"remote-note","text":"Remote saved event"});
+    let (code, original) = a.json("POST", &route, input.clone());
+    assert_eq!(code, 200);
+    f.cli(&["--actor", "HTTP Tester", "delete", id, "--force"]);
+    f.hub = stale;
+    let b = Server::new(&f);
+    assert_eq!(git(&f.hub, &["rev-parse", "HEAD"]), before);
+    let (code, retry) = b.json("POST", &route, input);
+    assert_eq!(code, 200, "{retry}");
+    assert_eq!(retry["commit"], original["commit"]);
+    assert_eq!(retry["path"], original["path"]);
+    assert_eq!(b.request("GET", &format!("/api/issues/{id}"), "").0, 404);
+}

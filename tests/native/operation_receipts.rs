@@ -776,3 +776,6 @@ fn sync_publishes_partial_identity_as_incomplete_and_other_clones_cannot_reapply
     .unwrap();
     assert_eq!(record["completed"], false);
 }
+
+#[path = "operation_recovery.rs"]
+mod recovery;

@@ -114,13 +114,18 @@ impl Hub {
     }
     /// A completed remote intent may supersede only one proven equivalent local
     /// commit. This is result reconciliation, never permission to replay an old run.
-    pub(super) fn reconcile_completed_operations(&self) -> Result<(), Error> {
+    pub(super) fn reconcile_completed_operations(&self, caller: Option<&str>) -> Result<(), Error> {
         for local in self.pending_operation_records()? {
             let Some(remote) = self.operation_record_at(&local.operation_id, &self.remote_ref())?
             else {
                 continue;
             };
-            local.check(&remote)?;
+            if let Err(e) = local.check(&remote) {
+                if caller == Some(local.operation_id.as_str()) {
+                    return Err(e);
+                }
+                return Err(e.context(format!("pending operation {} conflicts with origin; reconcile retained history",local.operation_id).as_bytes()).categorized(ErrorCategory::GitConflict));
+            }
             if !local.completed || !remote.completed {
                 return Err(
                     Error::new("partial operation requires manual reconciliation".into())
@@ -135,6 +140,8 @@ impl Hub {
                 return Err(Error::new("equivalent remote operation exists but unrelated local history requires manual reconciliation".into()).categorized(ErrorCategory::GitConflict));
             }
             self.git(&["reset", "--hard", "--quiet", &self.remote_ref()])?;
+            self.save_operation(&remote)?;
+            self.clear_journal()?;
         }
         Ok(())
     }
@@ -208,7 +215,15 @@ impl Hub {
             .raw_git(["ls-tree", "-z", revision, "--", &path], "ls-tree")?
             .checked("ls-tree")?;
         if tree.stdout.is_empty() {
-            return Ok(None);
+            if self
+                .raw_git(["log", "-1", "--format=%H", revision, "--", &path], "log")?
+                .checked("log")?
+                .stdout
+                .is_empty()
+            {
+                return Ok(None);
+            }
+            return Err(Error::new("immutable operation evidence was removed from history's current tree; reconcile manually".into()).categorized(ErrorCategory::GitConflict));
         }
         let split = tree
             .stdout
@@ -240,7 +255,15 @@ impl Hub {
     pub fn saved_operation_result(&self, id: &str) -> Result<Option<Value>, Error> {
         validate_id(id)?;
         let _lock = self.lock()?;
-        self.operation_record(id)
+        if let Some(record) = self.operation_record(id)? {
+            return Ok(Some(record.output));
+        }
+        if self.no_sync {
+            return Ok(None);
+        }
+        self.preflight()?;
+        self.git(&["fetch", "--quiet", "origin"])?;
+        self.operation_record_at(id, &self.remote_ref())
             .map(|record| record.map(|r| r.output))
     }
     pub(super) fn operation_commit(&self, id: &str) -> Result<String, Error> {
@@ -256,86 +279,226 @@ impl Hub {
             &record_path(id).to_string_lossy(),
         ])
     }
-    pub(super) fn recover_operation_record(&self) -> Result<Option<String>, Error> {
-        let journal: Value = serde_json::from_slice(&self.state.read("op-journal.json")?)
-            .map_err(|e| Error::new(format!("invalid recovery journal: {e}")))?;
+    pub(super) fn read_journal(&self) -> Result<Value, Error> {
+        serde_json::from_slice(&self.state.read("op-journal.json")?)
+            .map_err(|e| Error::new(format!("invalid recovery journal: {e}")))
+    }
+    pub(super) fn check_operation_namespace(&self, recovered: bool) -> Result<(), Error> {
+        let journal = if recovered {
+            Some(self.read_journal()?)
+        } else {
+            None
+        };
+        let allowed = journal
+            .as_ref()
+            .and_then(|j| j["operation_id"].as_str())
+            .map(record_path);
+        let mut changed = std::collections::BTreeSet::new();
+        for args in [
+            vec!["diff", "--name-only", "-z", "HEAD", "--", ".bn-operations"],
+            vec![
+                "ls-files",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                "--",
+                ".bn-operations",
+            ],
+            vec![
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "-z",
+                "--",
+                ".bn-operations",
+            ],
+        ] {
+            use std::os::unix::ffi::OsStringExt;
+            let out = self.raw_git(args, "status")?.checked("status")?;
+            for bytes in out.stdout.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+                changed.insert(PathBuf::from(std::ffi::OsString::from_vec(bytes.to_vec())));
+            }
+        }
+        for path in changed {
+            if allowed.as_ref() != Some(&path)
+                || journal.as_ref().is_none_or(|j| {
+                    !j["staged_tree"].is_string()
+                        && !(j["paths"].is_array()
+                            && j["operation_id"].as_str().is_some_and(|id| {
+                                self.operation_record(id).ok().flatten().is_none()
+                            }))
+                })
+            {
+                return Err(Error::new(format!("immutable operation evidence changed at {}; restore or reconcile it before retry",path.display())).categorized(ErrorCategory::GitConflict));
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn check_replay_validation(&self) -> Result<(), Error> {
+        if self.state.exists("replay-validation.json")? {
+            let record: Value = serde_json::from_slice(&self.state.read("replay-validation.json")?)
+                .map_err(|e| Error::new(e.to_string()))?;
+            return Err(Error::new(format!("operation {} has unresolved replay validation; preserve the journal and reconcile the hub manually before removing replay-validation.json",record["operation_id"])).categorized(ErrorCategory::GitConflict));
+        }
+        Ok(())
+    }
+    pub(super) fn begin_replay_validation(&self, record: &Record) -> Result<(), Error> {
+        self.state.write("replay-validation.json", &serde_json::to_vec(&json!({"operation_id":record.operation_id,"nonce":record.nonce,"head":self.git(&["rev-parse","HEAD"])?})).map_err(|e|Error::new(e.to_string()))?)
+    }
+    pub(super) fn finish_replay_validation(&self) -> Result<(), Error> {
+        self.state.remove("replay-validation.json")
+    }
+    pub(super) fn adopt_operation_reservation(&self, id: &str) -> Result<(), Error> {
+        if let Some(record) = self.operation_record(id)? {
+            self.save_operation(&record)?;
+        }
+        Ok(())
+    }
+    pub(super) fn check_rebased_relationships(
+        &self,
+        before: &str,
+        invalid: &std::collections::BTreeSet<(String, String)>,
+        enabled: bool,
+    ) -> Result<(), Error> {
+        if enabled && !crate::ops::issues::relationship_errors(&self.dir)?.is_subset(invalid) {
+            if !self.worktree_clean()? {
+                return Err(Error::new(
+                    "hub changed during relationship validation; preserve files".into(),
+                )
+                .categorized(ErrorCategory::GitConflict));
+            }
+            self.git(&["reset", "--hard", "--quiet", before])?;
+            return Err(Error::new("rebase introduced an invalid dependency or parent cycle; restored original history; reconcile manually".into()).categorized(ErrorCategory::GitConflict));
+        }
+        Ok(())
+    }
+    /// Restore a verified staged snapshot without folding later hand edits into
+    /// the nonce-bearing operation. Deletions remain index facts, not pathspecs
+    /// that must still exist in the worktree.
+    pub(super) fn recover_operation_record(&self) -> Result<bool, Error> {
+        let journal = self.read_journal()?;
         let Some(id) = journal["operation_id"].as_str() else {
-            return Ok(None);
+            return Ok(false);
         };
         validate_id(id)?;
-        if self.operation_record(id)?.is_some() {
-            return Ok(None);
-        };
         let mut reserved: Record = serde_json::from_slice(&self.state.read(&state_name(id))?)
             .map_err(|e| Error::new(e.to_string()))?;
         let path = record_path(id);
-        let mut completed = None;
-        if self.dir.join(&path).symlink_metadata().is_ok() {
-            self.raw_git(
-                [
-                    std::ffi::OsStr::new("add"),
-                    std::ffi::OsStr::new("-f"),
-                    std::ffi::OsStr::new("--"),
-                    path.as_os_str(),
-                ],
-                "add",
-            )?
-            .checked("add")?;
-            let tree = self.git(&["write-tree"])?;
-            if let Some(record) = self.operation_record_at(id, &tree)? {
-                reserved.check(&record)?;
-                if record.nonce != reserved.nonce {
-                    return Err(Error::new("operation recovery nonce mismatch".into()));
-                }
-                if record.completed && journal["paths"].is_array() {
-                    completed = Some(record);
-                }
+        use std::os::unix::ffi::OsStringExt;
+        let paths: Vec<Vec<u8>> = if journal["paths"].is_array() {
+            serde_json::from_value(journal["paths"].clone())
+                .map_err(|e| Error::new(e.to_string()))?
+        } else {
+            Vec::new()
+        };
+        let mut owned = Vec::new();
+        for bytes in paths {
+            let path = PathBuf::from(std::ffi::OsString::from_vec(bytes));
+            if path.is_absolute()
+                || path
+                    .components()
+                    .any(|c| !matches!(c, std::path::Component::Normal(_)))
+            {
+                return Err(Error::new("unsafe recovery staging path".into()));
             }
+            owned.push(path);
         }
-        if completed.is_some() {
-            use std::os::unix::ffi::OsStringExt;
-            let paths: Vec<Vec<u8>> = serde_json::from_value(journal["paths"].clone())
-                .map_err(|e| Error::new(e.to_string()))?;
-            let mut args = vec![
-                std::ffi::OsString::from("add"),
-                "-f".into(),
-                "-A".into(),
+        if let Some(tree) = journal["staged_tree"].as_str() {
+            let completed = self
+                .operation_record_at(id, tree)?
+                .ok_or_else(|| Error::new("staged result evidence is missing".into()))?;
+            reserved.check(&completed)?;
+            if !completed.completed || Some(completed.nonce.as_str()) != journal["nonce"].as_str() {
+                return Err(Error::new("staged result ownership mismatch".into()));
+            }
+            owned.push(path);
+            let mut check = vec![
+                std::ffi::OsString::from("diff"),
+                "--exit-code".into(),
+                tree.into(),
                 "--".into(),
             ];
-            for bytes in paths {
-                let path = PathBuf::from(std::ffi::OsString::from_vec(bytes));
-                if path.is_absolute()
-                    || path
-                        .components()
-                        .any(|c| !matches!(c, std::path::Component::Normal(_)))
-                {
-                    return Err(Error::new("unsafe recovery staging path".into()));
-                }
-                args.push(path.into_os_string());
+            check.extend(owned.iter().map(|p| p.as_os_str().to_owned()));
+            self.raw_git(check,"diff")?.checked("diff").map_err(|e|e.context(b"owned recovery paths changed after staging; preserve hand edits and reconcile manually").categorized(ErrorCategory::GitConflict))?;
+            let trees = self.git(&[
+                "log",
+                "--format=%T",
+                "--",
+                &record_path(id).to_string_lossy(),
+            ])?;
+            if trees.lines().any(|value| value == tree) {
+                return Ok(true);
             }
-            if args.len() > 4 {
-                self.raw_git(args, "add")?.checked("add")?;
+            if journal["base_head"].as_str() != Some(self.git(&["rev-parse", "HEAD"])?.as_str()) {
+                return Err(Error::new("history changed after staging; preserve unrelated commits and reconcile manually".into()).categorized(ErrorCategory::GitConflict));
             }
-        } else {
-            reserved.completed = false;
-            reserved.output = Value::Null;
-            crate::gitops::write_hub_file(
-                &self.dir,
-                &path,
-                &serde_json::to_vec(&reserved).map_err(|e| Error::new(e.to_string()))?,
+            if journal["amend"].as_bool() == Some(true)
+                && self.git(&["log", "-1", "--format=%(trailers:key=Bn-Run,valueonly)"])?
+                    != completed.nonce
+            {
+                return Err(Error::new("recovery cannot amend unrelated HEAD".into())
+                    .categorized(ErrorCategory::GitConflict));
+            }
+            let mut reset = vec![std::ffi::OsString::from("reset"), tree.into(), "--".into()];
+            reset.extend(owned.iter().map(|p| p.as_os_str().to_owned()));
+            self.raw_git(reset, "reset")?.checked("reset")?;
+            self.commit_paths(
+                journal["subject"]
+                    .as_str()
+                    .unwrap_or("bn: recovered operation"),
+                Some(&completed.nonce),
+                Some(&owned),
+                journal["amend"].as_bool().unwrap_or(false),
             )?;
-            self.raw_git(
-                [
-                    std::ffi::OsStr::new("add"),
-                    std::ffi::OsStr::new("-f"),
-                    std::ffi::OsStr::new("--"),
-                    path.as_os_str(),
-                ],
-                "add",
-            )?
-            .checked("add")?;
+            if self.git(&["rev-parse", "HEAD^{tree}"])? != tree {
+                return Err(Error::new(
+                    "recovery commit differs from the verified snapshot; reconcile manually".into(),
+                )
+                .categorized(ErrorCategory::GitConflict));
+            }
+            return Ok(true);
         }
-        Ok(Some(reserved.nonce))
+        if self.operation_record(id)?.is_some() {
+            return Ok(false);
+        }
+        reserved.completed = false;
+        reserved.output = Value::Null;
+        crate::gitops::write_hub_file(
+            &self.dir,
+            &path,
+            &serde_json::to_vec(&reserved).map_err(|e| Error::new(e.to_string()))?,
+        )?;
+        owned.push(path);
+        let mut add = vec![
+            std::ffi::OsString::from("add"),
+            "-f".into(),
+            "-A".into(),
+            "--".into(),
+        ];
+        // Missing paths already staged as deletions need no second git add.
+        for path in owned {
+            if self.dir.join(&path).exists()
+                || !self
+                    .raw_git(
+                        [
+                            std::ffi::OsStr::new("ls-files"),
+                            std::ffi::OsStr::new("--"),
+                            path.as_os_str(),
+                        ],
+                        "ls-files",
+                    )?
+                    .checked("ls-files")?
+                    .stdout
+                    .is_empty()
+            {
+                add.push(path.into_os_string());
+            }
+        }
+        if add.len() > 4 {
+            self.raw_git(add, "add")?.checked("add")?;
+        }
+        Ok(false)
     }
     fn save_operation(&self, record: &Record) -> Result<(), Error> {
         self.state.write(
@@ -422,10 +585,14 @@ impl Hub {
             had_effects: false,
             completed: false,
         };
-        let _lock = self
-            .lock()
-            .map_err(|e| e.with_receipt(json!(self.receipt(&record, Publication::NotApplied))))?;
+        let _lock = self.lock().map_err(|e| e.with_receipt(json!(Receipt {
+            operation_id:record.operation_id.clone(),intent_digest:record.intent_digest.clone(),local_commit:None,
+            remote:"origin".into(),remote_ref:format!("refs/heads/{}",self.branch),publication:Publication::Unknown,
+            retryable:false,recovery:vec![],recovery_env:Default::default(),result:Value::Null,
+            recovery_instructions:"The hub lock was unavailable; durable state was not inspected. Wait for the other writer, then retry this ID and original intent. Do not assume it was never applied.".into()
+        })))?;
         let run = (|| {
+            self.check_replay_validation()?;
             let committed = self.operation_record(&record.operation_id)?;
             if let Some(existing) = &committed {
                 record.check(existing)?;
@@ -460,7 +627,7 @@ impl Hub {
             if !self.no_sync {
                 match self.git(&["fetch", "--quiet", "origin"]) {
                     Ok(_) => {
-                        self.reconcile_completed_operations()?;
+                        self.reconcile_completed_operations(Some(&record.operation_id))?;
                         self.rebase()?;
                     }
                     Err(e)
@@ -519,7 +686,13 @@ impl Hub {
             Err(e) => {
                 let publication = if e.category() == Some(ErrorCategory::OperationConflict) {
                     Publication::Rejected
-                } else if record.apply_started || e.category() == Some(ErrorCategory::GitConflict) {
+                } else if record.apply_started
+                    || self
+                        .operation_record(&record.operation_id)
+                        .ok()
+                        .flatten()
+                        .is_some()
+                {
                     Publication::Unknown
                 } else {
                     Publication::NotApplied
@@ -527,6 +700,30 @@ impl Hub {
                 let mut receipt = self.receipt(&record, publication);
                 if e.category() == Some(ErrorCategory::GitConflict) {
                     receipt.retryable = false;
+                    if receipt.recovery.is_empty() {
+                        if let Some(dir) = self.dir.to_str() {
+                            receipt.recovery = vec![
+                                "bn".into(),
+                                "--hub".into(),
+                                dir.into(),
+                                "--branch".into(),
+                                self.branch.clone(),
+                                "sync".into(),
+                            ];
+                        } else {
+                            use std::os::unix::ffi::OsStrExt;
+                            receipt.recovery = vec![
+                                "bn".into(),
+                                "--branch".into(),
+                                self.branch.clone(),
+                                "sync".into(),
+                            ];
+                            receipt.recovery_env.insert(
+                                "BEANS_HUB".into(),
+                                self.dir.as_os_str().as_bytes().to_vec(),
+                            );
+                        }
+                    }
                     receipt.recovery_instructions = "Stop writers and reconcile the preserved local commits with origin manually before running recovery argv. Automatic replay is blocked; do not substitute a new operation ID.".into();
                 }
                 let error = match self.save_receipt(&receipt) {

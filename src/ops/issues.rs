@@ -633,6 +633,24 @@ fn same_issue(index: &Index, a: &str, b: &str) -> bool {
         }
 }
 
+pub(crate) fn relationship_errors(
+    hub: &Path,
+) -> Result<std::collections::BTreeSet<(String, String)>, Error> {
+    let index = Index::load_snapshot(hub, LoadOptions::default())?;
+    Ok(index
+        .project_issues(b"", true)
+        .into_iter()
+        .filter_map(|n| {
+            let crate::vault::NoteData::Issue(doc) = &n.data else {
+                return None;
+            };
+            validate_relationships(doc, &index)
+                .err()
+                .map(|e| (doc.metadata.id.clone(), e.to_string()))
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod receipt_tests {
     use super::*;

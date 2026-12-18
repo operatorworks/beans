@@ -30,3 +30,10 @@ rebases that fold distinct authored effects. Save issue scope/path/suggestions,
 retain post-publication error receipts and native recovery path bytes, and teach
 the skill barrier to validate the exact accompanying operation result. Native
 Verus is unavailable on this aarch64 host; execute coverage controls separately.
+
+Recovery snapshots pin the staged Git tree, commit only verified owned paths,
+and save later hand edits independently. Corrective replay amends its current
+owned commit; unresolved revalidation quarantines publication. Protect every
+older pending event on all rebase paths, reject newly introduced relationship
+cycles, preserve immutable evidence, and report lock-unavailable state without
+unlocked Git reads. Use effective global intent and synchronized HTTP retry scope.

@@ -10,7 +10,7 @@ from mvp_ownership import remote_refs
 
 
 
-def operation_result_path(hub, sha, path, known_ids):
+def operation_result_path(hub, sha, path, known_ids, expected_project):
     match = re.fullmatch(r"\.bn-operations/([A-Za-z0-9_-]{1,128})\.json", path)
     if not match:
         return False
@@ -21,11 +21,30 @@ def operation_result_path(hub, sha, path, known_ids):
         return False
     record = json.loads(git(hub, "show", f"{sha}:{path}"))
     nonce = git(hub, "show", "-s", "--format=%(trailers:key=Bn-Run,valueonly)", sha)
-    return (isinstance(record, dict) and record.get("operation_id") == match[1] and
+    if not (isinstance(record, dict) and record.get("operation_id") == match[1] and
             re.fullmatch(r"sha256:[0-9a-f]{64}", str(record.get("intent_digest", ""))) and
             re.fullmatch(r"[0-9a-f]{32}", nonce) and record.get("nonce") == nonce and
-            record.get("apply_started") is True and record.get("completed") is True and isinstance(record.get("output"), dict) and
-            record["output"].get("id") in known_ids)
+            record.get("apply_started") is True and record.get("completed") is True and
+            isinstance(record.get("output"), dict)):
+        return False
+    output = record["output"]
+    issue_id, issue_path = output.get("id"), output.get("path")
+    if issue_id not in known_ids or not isinstance(issue_path, str):
+        return False
+    try:
+        project = bytes(output.get("project", [])).decode("utf-8")
+    except (TypeError, ValueError, UnicodeError):
+        return False
+    issue = Path(issue_path)
+    if project != expected_project or issue.parent != Path("projects") / project / "issues" or not (issue.stem == issue_id or issue.stem.startswith(issue_id + "-")):
+        return False
+    paths = [p for p in git(hub, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", sha).split("\0") if p]
+    authored = [changed for changed in paths if not changed.startswith(".bn-operations/")]
+    if record.get("had_effects") is True:
+        return set(authored) == {issue_path}
+    entry = git(hub, "ls-tree", "-z", sha, "--", issue_path)
+    return not authored and entry.startswith("100644 blob ") and entry.split("\t", 1)[1] == issue_path + "\0"
+
 
 def sync_barrier(repo, c, hub, bn, allowed):
     hub = Path(hub).resolve()
@@ -57,10 +76,10 @@ def sync_barrier(repo, c, hub, bn, allowed):
     require(set(pending) <= allowed_shas, "hub has unidentified pending commits; inspect and supply --allow-pending intent records", "unsynchronized")
     known_ids = [c["milestone_id"], *[s["id"] for s in c["slices"]]]
     for sha in pending:
-        paths = git(hub, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines()
+        paths = [p for p in git(hub, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", sha).split("\0") if p]
         require(paths and all((path.startswith(f"projects/{c['project']}/issues/") and
                                any(Path(path).name.startswith(i + "-") for i in known_ids)) or
-                              operation_result_path(hub, sha, path, known_ids) for path in paths),
+                              operation_result_path(hub, sha, path, known_ids, c["project"]) for path in paths),
                 "pending commit changes files outside known milestone issues; recover manually", "unsynchronized")
     require(not git(hub, "status", "--porcelain", "--untracked-files=all"), "hub changed during preflight", "unsynchronized")
     synchronized = json.loads(run([bn, "sync", "--json"], repo).stdout)

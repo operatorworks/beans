@@ -489,14 +489,15 @@ class StateTests(unittest.TestCase):
             receipt = pending["receipt"]
             path = hub / ".bn-operations" / (receipt["operation_id"] + ".json")
             record = json.loads(path.read_text())
-            record["output"]["id"] = "unrelated-issue"
-            path.write_text(json.dumps(record))
-            f.git("add", "-A", cwd=hub)
-            f.git("commit", "--amend", "--no-edit", cwd=hub)
-            amended = f.git("rev-parse", "HEAD", cwd=hub).stdout.strip()
-            intents = f.write_json("allowed-intents.json", [{"sha": amended, "intent_key": "fixture-note", "milestone_id": f.root_id}])
-            result = self.state("sync-barrier", "--token", "fixture-token-long", "--hub", str(hub), "--bn", str(f.binary), "--allow-pending", str(intents), succeeds=False)
-            self.assertEqual(result["error"], "unsynchronized")
+            for bad_id in ["unrelated-issue", f.first]:
+                record["output"]["id"] = bad_id
+                path.write_text(json.dumps(record))
+                f.git("add", "-A", cwd=hub)
+                f.git("commit", "--amend", "--no-edit", cwd=hub)
+                amended = f.git("rev-parse", "HEAD", cwd=hub).stdout.strip()
+                intents = f.write_json("allowed-intents.json", [{"sha": amended, "intent_key": "fixture-note", "milestone_id": f.root_id}])
+                result = self.state("sync-barrier", "--token", "fixture-token-long", "--hub", str(hub), "--bn", str(f.binary), "--allow-pending", str(intents), succeeds=False)
+                self.assertEqual(result["error"], "unsynchronized")
 
     def test_sync_barrier_requires_exclusive_nondefault_home_and_hub(self):
         f = self.f

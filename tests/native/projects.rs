@@ -368,3 +368,26 @@ fn project_contended_publication_reports_rebased_commit_and_invocation_identity(
     assert_eq!(retry["commit"], published);
     assert_eq!(git(&remote, &["rev-parse", "HEAD"]), published);
 }
+
+#[test]
+fn old_project_retry_returns_original_snapshot_after_later_rename() {
+    let s = fixture();
+    let original = request(
+        "old-create",
+        None,
+        json!({"type":"create","name":"Original","repositories":[repo("1","first")]}),
+    );
+    let first = apply(&s, &original);
+    apply(
+        &s,
+        &request(
+            "new-rename",
+            first["project"]["revision"].as_str(),
+            json!({"type":"rename","name":"Renamed"}),
+        ),
+    );
+    let retry = apply(&s, &original);
+    assert_eq!(retry["project"], first["project"]);
+    assert_eq!(retry["commit"], first["commit"]);
+    assert_eq!(inspect(&s)["project"]["name"], "Renamed");
+}

@@ -358,3 +358,22 @@ Batch handoff restore, like batch close, requires one target when using an
 explicit operation ID. Close suggestions are stored with the original result.
 Post-publication local plan writeback failures retain the published receipt and
 report `local_revision_refreshed: false` in JSON.
+
+Completed staging journals pin a verified Git tree under a clone-local recovery
+ref. Recovery commits its exact owned paths (including staged deletions), then
+saves later hand edits separately. Corrective replay amends the current
+invocation-owned commit, keeping the saved result bound to its authored effect.
+A validation failure after rebase leaves `replay-validation.json` in clone
+state and blocks retry, sync and subsequent mutations. Stop writers, preserve
+the journal, reconcile and validate the local history manually, then remove only
+that validation marker. Operation reservations and result records remain intact.
+Rebases also refuse newly introduced dependency or parent cycles.
+
+Operation result files are immutable evidence. Changes or deletion in the
+worktree are rejected before hand-edit commits; removal from committed history
+also blocks ID reuse. A lock timeout reports `unknown`, `retryable: false`, and
+no unlocked Git inspection. Wait for the active writer and retry the original
+ID and intent to obtain a state-bearing receipt. An unrelated pending-history
+conflict identifies the older operation and supplies reconciliation guidance;
+it never claims that a fresh caller ID was reused. Global content intent uses
+the effective global scope, independent of unrelated repository discovery.

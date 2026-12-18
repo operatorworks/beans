@@ -89,13 +89,22 @@ impl Hub {
         Ok(())
     }
     pub(super) fn commit(&self, subject: &str, nonce: Option<&str>) -> Result<(), Error> {
+        self.commit_paths(subject, nonce, None, false)
+    }
+    pub(super) fn commit_paths(
+        &self,
+        subject: &str,
+        nonce: Option<&str>,
+        paths: Option<&[std::path::PathBuf]>,
+        amend: bool,
+    ) -> Result<(), Error> {
         let name = self.actor.replace(['\n', '\r', '<', '>'], " ");
         let name = if name.trim().is_empty() {
             "bn"
         } else {
             name.trim()
         };
-        let mut args = vec![
+        let mut args: Vec<std::ffi::OsString> = [
             "-c",
             "user.name=bn",
             "-c",
@@ -104,37 +113,93 @@ impl Hub {
             "--quiet",
             "-m",
             subject,
-        ];
-        let trailer = nonce.map(|n| format!("Bn-Run: {n}"));
-        if let Some(t) = &trailer {
-            args.extend(["-m", t]);
+        ]
+        .into_iter()
+        .map(Into::into)
+        .collect();
+        if let Some(nonce) = nonce {
+            args.extend(["-m".into(), format!("Bn-Run: {nonce}").into()]);
         }
-        let author = format!("{name} <bn@localhost>");
-        args.extend(["--author", &author]);
-        self.git(&args).map(|_| ())
+        args.extend(["--author".into(), format!("{name} <bn@localhost>").into()]);
+        if amend {
+            args.push("--amend".into());
+        }
+        if let Some(paths) = paths {
+            args.extend(["--only".into(), "--".into()]);
+            args.extend(paths.iter().map(|p| p.as_os_str().to_owned()));
+        }
+        self.raw_git(args, "commit")?.checked("commit")?;
+        Ok(())
     }
     pub(super) fn clear_journal(&self) -> Result<(), Error> {
-        self.state.remove("op-journal.json")
+        if self.state.exists("op-journal.json")? {
+            if let Ok(journal) = self.read_journal()
+                && let Some(nonce) = journal["nonce"].as_str()
+                && nonce.len() == 32
+                && nonce.bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                self.git(&["update-ref", "-d", &format!("refs/bn/recovery/{nonce}")])?;
+            }
+            self.state.remove("op-journal.json")?;
+        }
+        Ok(())
     }
     pub(super) fn commit_strays(&self) -> Result<(), Error> {
         self.remove_owned_temps()?;
-        if self.worktree_clean()? {
-            return Ok(());
-        }
         let recovered = self.state.exists("op-journal.json")?;
-        let nonce = if recovered {
-            self.recover_operation_record()?
+        self.check_operation_namespace(recovered)?;
+        let clean = self.worktree_clean()?;
+        let journal = if recovered {
+            Some(self.read_journal()?)
         } else {
             None
         };
+        // Ordinary status hides ignored authored files. A returned path list is
+        // recovery evidence even when staging failed before the index changed.
+        let returned_paths = journal.as_ref().is_some_and(|j| j["paths"].is_array());
+        let ignored = if clean && recovered {
+            !self
+                .raw_git(
+                    [
+                        "ls-files",
+                        "--others",
+                        "--ignored",
+                        "--exclude-standard",
+                        "-z",
+                    ],
+                    "ls-files",
+                )?
+                .checked("ls-files")?
+                .stdout
+                .is_empty()
+        } else {
+            false
+        };
+        if clean && !returned_paths && !ignored {
+            return Ok(());
+        }
+        if recovered && self.recover_operation_record()? {
+            // Completed snapshot recovery commits only its verified paths.
+            // Subsequent hand edits are saved separately, without its nonce.
+            if self.worktree_clean()? {
+                return Ok(());
+            }
+        }
         self.git(&["add", "-A"])?;
+        let diff = self.raw_git(["diff", "--cached", "--quiet"], "diff")?;
+        if diff.status.code() == Some(0) {
+            return Ok(());
+        }
+        if diff.status.code() != Some(1) {
+            return Err(diff.checked("diff").unwrap_err());
+        }
         self.commit(
             if recovered {
                 "bn: recovered partial operation"
             } else {
                 "bn: hand edits"
             },
-            nonce.as_deref(),
+            None,
         )?;
         Ok(())
     }
@@ -165,6 +230,11 @@ impl Hub {
     pub(super) fn rebase(&self) -> Result<(), Error> {
         let before = self.git(&["rev-parse", "HEAD"])?;
         let protected = self.protected_operations()?;
+        let invalid = if protected.is_empty() {
+            Default::default()
+        } else {
+            crate::ops::issues::relationship_errors(&self.dir)?
+        };
         if let Err(e) = self.git(&["rebase", "--quiet", &self.remote_ref()]) {
             self.abort_rebase(&e)?;
             let error = e.context(
@@ -176,7 +246,8 @@ impl Hub {
                 error
             });
         }
-        self.check_rebased_operations(&before, &protected)
+        self.check_rebased_operations(&before, &protected)?;
+        self.check_rebased_relationships(&before, &invalid, !protected.is_empty())
     }
     pub(super) fn remote_ref(&self) -> String {
         format!("origin/{}", self.branch)

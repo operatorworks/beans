@@ -27,7 +27,7 @@ The command does not infer a project from the working directory or environment.
 ```
 
 The caller persists `project_id`, `operation_id`, and the unchanged request
-before invoking Beans. Operation identity is scoped to the stable project ID.
+before invoking Beans. Operation identity is scoped to the entire hub; actor and effective request intent are part of its digest.
 `project_id` uses lowercase letters, digits, and hyphens, at most 100 bytes.
 `operation_id` uses ASCII letters, digits, hyphens, and underscores, at most 128 bytes.
 Display names contain 1 to 200 printable UTF-8 bytes with nonblank content.
@@ -75,13 +75,14 @@ now old. Reusing that identity with different instructions fails. Receipts are
 retained permanently within this contract.
 
 Success returns `schema_version`, `operation_id`, `replayed`, `project`,
-`commit`, `sha`, `pushed`, and `message`. `commit` equals `sha`. A repeated
-operation returns the current snapshot, which can include later changes.
-A receipt no-op returns empty commit fields. The existing Git boundary still
+`commit`, `sha`, `pushed`, `message`, and `receipt`. `commit` equals `sha`. A repeated
+operation returns its original saved snapshot and original nonempty commit,
+including after later project changes. Use `project inspect` to obtain a fresh
+revision before a subsequent mutation. The existing Git boundary still
 publishes outstanding local commits before reporting `pushed=true`.
 
-A failed publication exits 1, emits no success JSON, and retains local history
-and its receipt. The remote outcome can be unknown. Retrying the same request
+A failed publication exits 1 and emits an error with its receipt in JSON mode,
+retaining local history and operation identity. The remote outcome can be unknown. Retrying the same request
 uses the retained receipt and normal publication path. `bn sync` also reconciles
 publication after its cause is resolved. `--no-sync` reports `pushed=false` and
 retains its documented warning. A local receipt or read is not proof that

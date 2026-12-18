@@ -285,11 +285,29 @@ fn partial_apply_stage_and_commit_errors_keep_recovery_and_sync_recovers() {
         let _ = fs::remove_file(hub.dir.join(".git/hooks/pre-commit"));
         hub.sync().unwrap();
         assert!(!hub.state_path().join("op-journal.json").exists());
+        let expected = if failure == "commit" {
+            op.subject()
+        } else {
+            "bn: recovered partial operation".into()
+        };
         assert!(
             hub.git(&["log", "--format=%s"])
                 .unwrap()
-                .contains("bn: recovered partial operation")
+                .contains(&expected)
         );
+        let operation_id = result.as_ref().unwrap_err().receipt().unwrap()["operation_id"]
+            .as_str()
+            .unwrap();
+        let record: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                hub.dir
+                    .join(".bn-operations")
+                    .join(format!("{operation_id}.json")),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(record["completed"], failure == "commit");
     }
 }
 #[test]
