@@ -302,18 +302,21 @@ pub fn execute(
     let mut operation = ChannelMutation::new(resolved, actor.into(), change)?;
     match hub.mutate(&mut operation) {
         Ok(result) => {
-            let payload = json!({"id":operation.id(),"key":key,"commit":result.sha,"sha":result.sha,"pushed":result.pushed,"delivery":if result.pushed {Delivery::Published} else {Delivery::Local},"message":result.message});
+            let payload = json!({"id":operation.id(),"key":key,"commit":result.sha,"sha":result.sha,"receipt":result.receipt,"pushed":result.pushed,"delivery":if result.pushed {Delivery::Published} else {Delivery::Local},"message":result.message});
             if json_output {
                 output(&payload)
             } else {
                 println!("{}", operation.id());
+                if let Some(receipt) = &result.receipt {
+                    eprintln!("bn: receipt {}", serde_json::to_string(receipt).unwrap());
+                }
                 if !result.message.is_empty() {
                     eprintln!("bn: {}", result.message);
                 }
                 Ok(())
             }
         }
-        Err(error) => {
+        Err(mut error) => {
             if json_output {
                 let delivery = operation.failure_delivery();
                 let mut response = json!({"id":operation.failure_id(),"key":key,"pushed":false,"delivery":delivery,"error":error.to_string()});
@@ -322,7 +325,12 @@ pub fn execute(
                         "reuse the same channel, actor, key, and payload; run bn sync to recover"
                     );
                 }
-                output(&response)?;
+                if let Some(receipt) = error.receipt() {
+                    response["receipt"] = receipt.clone();
+                    error = error.with_response(response);
+                } else {
+                    output(&response)?;
+                }
             }
             Err(error)
         }

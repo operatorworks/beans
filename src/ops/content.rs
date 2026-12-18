@@ -8,7 +8,7 @@ use crate::{
     vault::{Index, LoadOptions, NoteData, NoteKind, Resolved},
 };
 use std::path::{Path, PathBuf};
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub enum ContentChange {
     ProjectApply(super::projects::ProjectRequest),
     Remember {
@@ -69,6 +69,21 @@ impl ContentMutation {
     }
 }
 impl Operation for ContentMutation {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"kind":"content","project":self.resolved.project,"remote":self.resolved.repo_remote,"change":self.change})
+    }
+    fn result(&self) -> serde_json::Value {
+        serde_json::json!({"id":self.id,"project_snapshot":self.project_snapshot})
+    }
+    fn restore_result(&mut self, value: serde_json::Value) -> Result<(), Error> {
+        self.id = serde_json::from_value(value["id"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        self.project_snapshot = serde_json::from_value(value["project_snapshot"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        self.project_replayed = true;
+        Ok(())
+    }
+
     fn subject(&self) -> String {
         format!("bn: content {}", self.id)
     }

@@ -67,7 +67,8 @@ pub fn execute(
         let mut op = PlanMutation::new(resolved, id.clone(), PlanChange::Put(original.clone()));
         let result = hub.mutate(&mut op)?;
         let mut refreshed = false;
-        if let Ok(mut current) = plan::load_path(std::path::Path::new(&dir))
+        if hub.operation_id.is_none()
+            && let Ok(mut current) = plan::load_path(std::path::Path::new(&dir))
             && plan::capture_snapshot(std::path::Path::new(&dir))
                 .ok()
                 .as_ref()
@@ -84,7 +85,7 @@ pub fn execute(
             refreshed = true;
         }
         return output(
-            &serde_json::json!({"id":id,"path":op.path,"updated":op.updated,"local_revision_refreshed":refreshed,"commit":result.sha,"pushed":result.pushed}),
+            &serde_json::json!({"id":id,"path":op.path,"updated":op.updated,"local_revision_refreshed":refreshed,"commit":result.sha,"receipt":result.receipt,"pushed":result.pushed}),
         );
     }
     if action == "list" {

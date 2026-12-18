@@ -17,7 +17,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub enum IssueChange {
     Create {
         title: String,
@@ -118,6 +118,18 @@ impl IssueMutation {
     }
 }
 impl Operation for IssueMutation {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"kind":"issue","project":self.resolved.project,"reference":self.reference,"change":self.change,"fields":self.fields})
+    }
+    fn result(&self) -> serde_json::Value {
+        serde_json::json!({"id":self.id})
+    }
+    fn restore_result(&mut self, value: serde_json::Value) -> Result<(), Error> {
+        self.id = serde_json::from_value(value["id"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        Ok(())
+    }
+
     fn after_rebase(&mut self, operation_present: bool) {
         self.log_applied = operation_present;
     }
@@ -438,7 +450,7 @@ impl Operation for IssueMutation {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct IssueFields {
     pub force: bool,
     pub note: Option<String>,
@@ -565,4 +577,86 @@ fn same_issue(index: &Index, a: &str, b: &str) -> bool {
             (Some(a), Some(b)) => a.graph.id == b.graph.id,
             _ => false,
         }
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::*;
+
+    #[test]
+    fn typed_intent_excludes_generated_identity_and_time_but_includes_every_issue_field() {
+        let make = || {
+            IssueMutation::new(
+                Resolved {
+                    project: b"demo".to_vec(),
+                    ..Default::default()
+                },
+                String::new(),
+                IssueChange::Create {
+                    title: "same title".into(),
+                    kind: "task".into(),
+                    priority: 2,
+                    description: None,
+                },
+                "actor".into(),
+                None,
+            )
+        };
+        let first = make();
+        let original = first.intent();
+        let mut generated = make();
+        generated.id = "generated-id".into();
+        generated.log.at.seconds += 999;
+        assert_eq!(original, generated.intent());
+        let fields: Vec<IssueFields> = vec![
+            IssueFields {
+                force: true,
+                ..Default::default()
+            },
+            IssueFields {
+                note: Some("note".into()),
+                ..Default::default()
+            },
+            IssueFields {
+                kind: Some("bug".into()),
+                ..Default::default()
+            },
+            IssueFields {
+                description: Some("body".into()),
+                ..Default::default()
+            },
+            IssueFields {
+                assignee: Some("assignee".into()),
+                ..Default::default()
+            },
+            IssueFields {
+                parent: Some("parent".into()),
+                ..Default::default()
+            },
+            IssueFields {
+                blocked_by: vec!["blocker".into()],
+                ..Default::default()
+            },
+            IssueFields {
+                labels: vec!["label".into()],
+                ..Default::default()
+            },
+            IssueFields {
+                unlabels: vec!["unlabel".into()],
+                ..Default::default()
+            },
+            IssueFields {
+                url: Some("url".into()),
+                ..Default::default()
+            },
+        ];
+        for field in fields {
+            let mut changed = make();
+            changed.fields = field;
+            assert_ne!(original, changed.intent());
+        }
+        let mut other_project = make();
+        other_project.resolved.project = b"another".to_vec();
+        assert_ne!(original, other_project.intent());
+    }
 }

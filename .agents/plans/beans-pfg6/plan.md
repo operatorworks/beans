@@ -1,0 +1,22 @@
+# beans-pfg6: durable mutation identity and publication receipts
+
+Persist a clone-local operation reservation (caller ID, SHA-256 of typed intent,
+nonce) under the hub lock before Apply. Commit an immutable operation result
+alongside the authored effects so fetched history can resolve a repeated ID.
+Reject a reused ID with different intent before applying. Preserve uncertain
+interrupted reservations for explicit recovery instead of guessing and duplicating.
+
+Expose `--operation-id` and HTTP `operation_id`, generate an ID when omitted,
+and return a receipt on success and failure: operation ID, digest, result,
+local commit, remote ref, publication state, retryability, exact recovery argv.
+Restore operation adapter output on replay. Keep the verified three-push bound,
+add bounded random backoff to contention, preserve existing ownership safeguards.
+
+Validate typed digest sensitivity, crash reservation behavior, no-sync and failed
+publication receipts, CLI and HTTP retries, eight concurrent writers against a
+scratch bare remote, same-ID races and mismatched intent. Run make ci and native
+verification controls with ~/op-ci/notrace.env sourced. Review correctness then
+maintainability through Codex subscription CLI only; fix verified findings.
+Commit locally, restore generated UI assets, verify a bundle containing branch
+commits off origin/main, and record evidence in ../STATUS-sol.md. No real hub
+access, push, PR, merge, release, or feature flag.

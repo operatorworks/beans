@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Input {
+    operation_id: Option<String>,
     title: Option<String>,
     description: Option<String>,
     priority: Option<i64>,
@@ -156,10 +157,15 @@ pub(super) fn mutate(
         unlabels: input.remove_labels.unwrap_or_default(),
         url: input.url,
     };
-    match (app.write_issue)(&app.hub, &mut op) {
+    let result = (app.write_issue)(&app.hub, &mut op, input.operation_id.as_deref());
+    match result {
         Ok(result) => {
             if let Err(e) = app.refresh() {
-                return failure(e);
+                return failure(if let Some(receipt) = &result.receipt {
+                    e.with_receipt(json!(receipt))
+                } else {
+                    e
+                });
             }
             let path = app
                 .index
@@ -168,7 +174,7 @@ pub(super) fn mutate(
                 .note_by_id(NoteKind::Issue, op.id.as_bytes())
                 .map(|n| String::from_utf8_lossy(&n.graph.path).into_owned())
                 .unwrap_or_default();
-            (if create {StatusCode::CREATED} else {StatusCode::OK},Json(json!({"id":op.id,"path":path,"commit":result.sha,"pushed":result.pushed,"message":result.message}))).into_response()
+            (if create {StatusCode::CREATED} else {StatusCode::OK},Json(json!({"id":op.id,"path":path,"commit":result.sha,"receipt":result.receipt,"pushed":result.pushed,"message":result.message}))).into_response()
         }
         Err(e) => failure(e),
     }

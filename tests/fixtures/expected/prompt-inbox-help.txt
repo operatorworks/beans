@@ -15,4 +15,5 @@ Options:
       --no-fetch[=<no-fetch>]          reads: skip the throttled fetch [default: false] [possible values: true, false]
       --no-sync[=<no-sync>]            mutations: commit locally without fetching or pushing [default: false] [possible values: true, false]
       --project <project>              project name (overrides $BEANS_PROJECT and git auto-detection)
+      --operation-id <operation-id>    durable mutation identity; reuse only with the same intent
   -h, --help                           Print help

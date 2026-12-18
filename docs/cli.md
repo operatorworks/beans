@@ -109,7 +109,7 @@ Global flags accepted by commands are `--actor`, `--hub`, `--project`, `--branch
 
 `create`, `request create`, `prompt create`, and `handoff create` print only the stable ID in plain
 mode; `--silent`, where offered, retains that guarantee. JSON mutation results expose `id`, `key`
-(where useful), `commit`/`sha`, `pushed`, and `message`. `init --json` reports the
+(where useful), `commit`/`sha`, `pushed`, `message`, and `receipt`. `init --json` reports the
 hub, remote, branch, and config path. `sync --json` returns `{"synced":true,"status":{...}}`, with `ahead` and `behind` inside `status`. `status` reports hub Git state and read-only project resolution: an explicit `--project` takes precedence over `BEANS_PROJECT` and repository detection. Successful resolution includes `project`, `project_dir` and `resolution`; unresolved selection is reported in `resolution` without creating a project. Issue detail adds `description`, `body`, `log`, `path`, `project`, and
 `backlinks` to metadata. Request, prompt, memory, and handoff detail includes
 body and path; requests and prompts include log and issue links. Links retain `raw`/`target`/`display`/`heading`
@@ -128,7 +128,7 @@ error leaves already completed IDs intact. `--suggest-next` prints newly availab
 work after closure; JSON includes a `next_ready` array in that result. Multi-ID
 mutations emit consecutive JSON objects, one per operation. Pretty printing can span multiple lines; consume a JSON stream rather than assuming one object per physical line. Leaving terminal status through update requires `--force`;
 `reopen` restores archived issues to `issues/`, and repeated closes/reopens and
-unchanged updates are no-ops. Update flags, including `--note`, form one operation
+unchanged updates preserve document bytes and logs; a new operation ID still commits a receipt. Update flags, including `--note`, form one operation
 and commit. `dep --type parent-child` sets/removes the parent; `blocks` sets/removes
 blockers. `parent` is an additional accepted synonym. Dependency and parent cycles
 are rejected, and tree traversal remains bounded even over existing cycles.
@@ -173,12 +173,10 @@ list/inbox objects contain exactly `id`, `aliases`, `title`, `status`,
 `priority`, `labels`, `from`, `to`, `claimed_by`, `issue`, `created`, `updated`,
 `path`, and `project`; detail adds `body` and `log`. Missing `claimed_by` and
 `issue` are `null`, and a linked issue is `{"raw":"[[id]]","target":"id"}`.
-Prompt writes return the six-field mutation envelope `id`, `key`, `sha`,
-`commit`, `pushed`, and `message`, with `key == id` and `commit == sha`. A
-semantic no-op still returns that envelope in JSON, with empty `sha` and
-`commit`, but makes no commit and appends no log entry. Prompt failures follow
-the ordinary runtime exit 1/text diagnostic contract and never emit success
-JSON; Clap argument errors exit 2.
+Prompt writes return the mutation envelope `id`, `key`, `sha`,
+`commit`, `pushed`, `message`, and `receipt`, with `key == id` and `commit == sha`. A
+semantic no-op commits its receipt without appending a log entry. Mutation-boundary
+failures exit 1 and include an error receipt with `--json`; Clap errors exit 2.
 
 Handoff `--file -` reads stdin and preserves every final newline. Handoff IDs and
 `--older-than` are alternative archive selectors, and `--all-projects` requires
@@ -283,3 +281,53 @@ lock waits and Git execution, user policy, legacy journal recovery and stderr ti
 ## Channel conversations
 
 `bn channel create`, `list`, `join`, `send`, `read`, `ack`, and `wait` provide stable project conversations. Every send requires an idempotency `--key`. Reads never acknowledge. `read` returns a channel-bound exact-ID cursor, which `read --cursor` and `wait --cursor` accept as JSON. `wait` refreshes remote state without publishing and reports message arrivals, timeout, or synchronization failure. See [Agent channels](channels.md) for command examples, JSON outcomes, membership, and delivery guarantees.
+
+## Durable operation identities and receipts
+
+Every shared hub mutation accepts global `--operation-id ID` (1–128 ASCII
+letters, digits, underscores or hyphens); omission generates a random ID. Use a
+fresh ID for each intended mutation. Persist it before invoking `bn`, and reuse
+that ID with identical typed arguments and actor when recovering. Equal titles
+are not idempotency keys. Multi-target close requires separate calls when an
+explicit operation ID is supplied. `project apply` uses its request's
+`operation_id`; a global ID must match it.
+
+Successful JSON mutation envelopes include `receipt`. Runtime errors inside the
+mutation boundary exit 1 and emit an error object with `receipt` on stdout in
+JSON mode. Human output prints the receipt on stderr and keeps stable IDs on
+stdout. Parse the JSON object even on exit 1. Argument/resolution errors before
+the mutation boundary may have only a text diagnostic.
+
+Receipt fields are `operation_id`, SHA-256 `intent_digest`, `local_commit`
+(nullable until a completed effect is committed), `remote` (`origin`),
+`remote_ref` (the exact destination branch), `publication`, `retryable`,
+`recovery` (an argv array, not a shell command), `recovery_instructions`, and the
+saved operation `result`. Publication is `published` after confirmed push,
+`local_only` for `--no-sync`, `unknown` for possible effects/publication without
+confirmation, `not_applied` for pre-Apply failures, or `rejected` for conflicting
+ID reuse. `retryable` means repeating this ID and original intent is safe; it
+does not promise a network retry will succeed. A mismatched intent is rejected
+before Apply and requires the original intent or a new ID for a new mutation.
+
+Before Apply, an fsynced clone-local reservation stores the ID and digest outside
+the worktree. `.bn-operations/ID.json` is committed with the authored result,
+allowing fetched clones to recover the original generated identity. Each returned
+receipt is also fsynced in the clone's state directory as `receipt-ID.json`;
+this is the last observation, not a live remote-ref query. `cache clear` retains
+both reservations and receipts. These records must not be manually deleted or
+edited to retry an operation. Retention is indefinite.
+
+A retry returns the saved result without applying it again and can publish its
+retained local commit. Follow recovery argv for unpublished committed effects,
+then repeat the same ID and original intent to obtain a refreshed receipt.
+For an interrupted partial Apply without a completed record, automatic retry is
+blocked: stop writers, inspect authored files and `op-journal.json`, and reconcile
+the operation. `bn sync` preserves partial files but cannot prove the intended
+operation completed. Never blindly substitute a new ID. The three-push retry
+budget remains bounded, with random backoff between contention retries.
+
+Semantic no-ops leave document bytes and audit logs unchanged but commit their
+operation result. Their JSON `sha`/`commit` therefore identifies that receipt
+commit. Reusing the same ID makes no additional commit. Plan publication with an explicit operation ID leaves the input bundle unchanged
+so a retry reads identical bytes. Without an explicit ID, publication refreshes
+the local revision; retain the original input bytes to retry its generated ID.

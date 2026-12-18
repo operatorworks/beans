@@ -122,6 +122,7 @@ pub fn execute(
             },
             explicit,
         );
+        op.caller_age = Some(age);
         if flag(s, "dry-run") {
             let ids: Vec<_> = op
                 .select(&ix)?
@@ -140,11 +141,14 @@ pub fn execute(
         let result = hub.mutate(&mut op)?;
         if json {
             return output(
-                &serde_json::json!({"id":op.ids.first().map(String::as_str).unwrap_or("archive"),"ids":op.ids,"commit":result.sha,"sha":result.sha,"pushed":result.pushed,"message":result.message}),
+                &serde_json::json!({"id":op.ids.first().map(String::as_str).unwrap_or("archive"),"ids":op.ids,"commit":result.sha,"sha":result.sha,"receipt":result.receipt,"pushed":result.pushed,"message":result.message}),
             );
         }
         for id in op.ids {
             println!("{id}");
+        }
+        if let Some(receipt) = &result.receipt {
+            eprintln!("bn: receipt {}", serde_json::to_string(receipt).unwrap());
         }
         if !result.message.is_empty() {
             eprintln!("bn: {}", result.message);

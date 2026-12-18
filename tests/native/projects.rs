@@ -37,7 +37,9 @@ fn rejected(s: &Sandbox, request: &Value, text: &str) {
     let before = git(&s.path("home/hub"), &["rev-parse", "HEAD"]);
     let output = invoke(s, request);
     assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
+    if !output.stdout.is_empty() {
+        assert_failure_receipt(&output);
+    }
     assert!(
         String::from_utf8_lossy(&output.stderr).contains(text),
         "{}",
@@ -71,7 +73,7 @@ fn project_apply_cross_process_retry_conflict_and_default_selection_order() {
     assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
     let mut conflict = create;
     conflict["change"]["name"] = "Conflicting reuse".into();
-    rejected(&s, &conflict, "conflicting request");
+    rejected(&s, &conflict, "mismatched intent digest");
     assert_eq!(inspect(&s)["project"], first["project"]);
 }
 #[test]
@@ -202,7 +204,9 @@ fn project_publication_failure_retains_receipt_and_retry_publishes_once() {
     );
     let output = invoke(&s, &create);
     assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
+    if !output.stdout.is_empty() {
+        assert_failure_receipt(&output);
+    }
     assert!(String::from_utf8_lossy(&output.stderr).contains("publication failed"));
     assert_eq!(git(&remote, &["rev-parse", "HEAD"]), before);
     let local = git(&s.path("home/hub"), &["rev-parse", "HEAD"]);
@@ -361,6 +365,6 @@ fn project_contended_publication_reports_rebased_commit_and_invocation_identity(
     );
     let retry = apply(&s, &create);
     assert_eq!(retry["replayed"], true);
-    assert_eq!(retry["commit"], "");
+    assert_eq!(retry["commit"], published);
     assert_eq!(git(&remote, &["rev-parse", "HEAD"]), published);
 }

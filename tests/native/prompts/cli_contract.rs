@@ -50,7 +50,7 @@ fn native_prompt_cli_contract_and_journey() {
             .keys()
             .cloned()
             .collect::<std::collections::BTreeSet<_>>(),
-        ["commit", "id", "key", "message", "pushed", "sha"]
+        ["commit", "id", "key", "message", "pushed", "sha", "receipt"]
             .into_iter()
             .map(str::to_owned)
             .collect()
@@ -216,9 +216,9 @@ fn native_prompt_cli_contract_and_journey() {
             "--json", "--actor", "worker", "prompt", "update", &id, "--claim",
         ],
     );
-    assert_eq!(replay["sha"], "");
-    assert_eq!(replay["commit"], "");
-    assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
+    assert!(replay["sha"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(replay["commit"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_authored_unchanged(&s.path("home/hub"), &head);
     let conflict = s.cli(&["--actor", "other", "prompt", "update", &id, "--claim"]);
     assert!(!conflict.status.success());
     assert_eq!(fs::read(&path).unwrap(), claimed_bytes);
@@ -262,7 +262,7 @@ fn native_prompt_cli_contract_and_journey() {
         &s,
         &["--json", "prompt", "update", &id, "--title", "Renamed"],
     );
-    assert_eq!(noop["sha"], "");
+    assert!(noop["sha"].as_str().is_some_and(|s| !s.is_empty()));
     assert!(!s.cli(&["prompt", "update", &id]).status.success());
     assert!(
         !s.cli(&["prompt", "update", &id, "--force"])
@@ -548,6 +548,17 @@ fn prompt_json_fixture_and_failure_atomicity_are_exact() {
                 }
             }
             serde_json::Value::Object(object) => {
+                if let Some(receipt) = object.get_mut("receipt") {
+                    assert_eq!(receipt["publication"], "published");
+                    assert!(receipt["local_commit"].is_string());
+                    assert!(
+                        receipt["intent_digest"]
+                            .as_str()
+                            .unwrap()
+                            .starts_with("sha256:")
+                    );
+                    *receipt = serde_json::json!("<RECEIPT>");
+                }
                 if object
                     .keys()
                     .any(|key| matches!(key.as_str(), "seconds" | "nanoseconds" | "offset_seconds"))
@@ -676,8 +687,10 @@ fn prompt_json_fixture_and_failure_atomicity_are_exact() {
         let output = s.cli(&args);
         assert!(!output.status.success());
         assert!(!output.stderr.is_empty());
-        assert!(serde_json::from_slice::<serde_json::Value>(&output.stdout).is_err());
-        assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
+        if !output.stdout.is_empty() {
+            assert_failure_receipt(&output);
+        }
+        assert_authored_unchanged(&s.path("home/hub"), &head);
         assert_eq!(fs::read(&path).unwrap(), bytes);
     }
 }
@@ -798,8 +811,8 @@ fn prompt_native_cli_creation_query_transition_noop_and_diagnostic_matrices() {
         let mut args = vec!["--json", "prompt", "update", &file_id];
         args.extend(edit);
         let result: serde_json::Value = serde_json::from_slice(&s.cli(&args).stdout).unwrap();
-        assert_eq!(result["sha"], "");
-        assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
+        assert!(result["sha"].as_str().is_some_and(|s| !s.is_empty()));
+        assert_authored_unchanged(&s.path("home/hub"), &head);
         assert_eq!(fs::read(&path).unwrap(), bytes);
     }
     for args in [

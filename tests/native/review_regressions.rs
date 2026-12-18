@@ -114,7 +114,7 @@ fn project_link_preserves_unknown_tables_comments_and_remote_array_trivia() {
             .success()
     );
     assert_eq!(fs::read(&path).unwrap(), bytes);
-    assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
+    assert_authored_unchanged(&s.path("home/hub"), &head);
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn handoff_archive_dry_run_validates_batches_and_emits_json_without_effects() {
         args.push("--dry-run");
         assert!(!s.cli(&args).status.success());
     }
-    assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
+    assert_authored_unchanged(&s.path("home/hub"), &head);
     assert!(git(&s.path("home/hub"), &["status", "--porcelain"]).is_empty());
     assert_eq!(
         json(

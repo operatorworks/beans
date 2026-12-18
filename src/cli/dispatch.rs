@@ -121,10 +121,13 @@ pub(super) fn mutation_output(
 ) -> Result<(), Error> {
     if json {
         output(
-            &serde_json::json!({"id":id,"key":id,"sha":result.sha,"commit":result.sha,"pushed":result.pushed,"message":result.message}),
+            &serde_json::json!({"id":id,"key":id,"sha":result.sha,"commit":result.sha,"receipt":result.receipt,"pushed":result.pushed,"message":result.message}),
         )
     } else {
         println!("{id}");
+        if let Some(receipt) = &result.receipt {
+            eprintln!("bn: receipt {}", serde_json::to_string(receipt).unwrap());
+        }
         if !result.message.is_empty() {
             eprintln!("bn: {}", result.message);
         }
@@ -247,6 +250,11 @@ pub fn execute(root: &ArgMatches, hub: &Hub, actor: &str) -> Result<(), Error> {
         } else {
             Default::default()
         };
+        if hub.operation_id.is_some() && ids.len() > 1 {
+            return Err(Error::new(
+                "--operation-id requires one mutation target per invocation".into(),
+            ));
+        }
         for id in ids {
             let change = match name {
                 "create" => IssueChange::Create {
@@ -315,7 +323,7 @@ pub fn execute(root: &ArgMatches, hub: &Hub, actor: &str) -> Result<(), Error> {
                     .collect();
                 if json {
                     output(
-                        &serde_json::json!({"id":op.id,"commit":result.sha,"sha":result.sha,"pushed":result.pushed,"message":result.message,"next_ready":next.iter().map(|n|note_json(n)).collect::<Vec<_>>()}),
+                        &serde_json::json!({"id":op.id,"commit":result.sha,"sha":result.sha,"receipt":result.receipt,"pushed":result.pushed,"message":result.message,"next_ready":next.iter().map(|n|note_json(n)).collect::<Vec<_>>()}),
                     )?;
                 } else {
                     mutation_output(&op.id, result, false)?;

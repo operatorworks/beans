@@ -63,6 +63,18 @@ fn timestamp(s: &str, fallback: &Timestamp) -> Timestamp {
         .unwrap_or_else(|_| fallback.clone())
 }
 impl Operation for ImportMutation {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"kind":"import","project":self.resolved.project,"records":self.records,"warnings":self.warnings,"force":self.force})
+    }
+    fn result(&self) -> serde_json::Value {
+        serde_json::json!({"report":self.report})
+    }
+    fn restore_result(&mut self, value: serde_json::Value) -> Result<(), Error> {
+        self.report = serde_json::from_value(value["report"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        Ok(())
+    }
+
     fn subject(&self) -> String {
         "bn: import bd".into()
     }

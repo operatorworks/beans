@@ -74,7 +74,7 @@ struct ProjectState {
     archived: bool,
     operations: BTreeMap<String, String>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ProjectSnapshot {
     pub id: String,
     pub name: String,

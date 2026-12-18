@@ -152,6 +152,9 @@ impl Append {
     }
 }
 impl Operation for Append {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         "bn: note same subject".into()
     }
@@ -537,7 +540,10 @@ fn stranded_previous_nonce_never_authorizes_discard_in_new_invocation() {
     race_hook(&s, &hub, &competitor, true, false);
     // Apply is unchanged: the only local commit is an old, genuine bn operation.
     assert!(hub.mutate(&mut Append::new("previous invocation")).is_err());
-    assert_eq!(hub.git(&["rev-parse", "HEAD"]).unwrap(), previous);
+    assert!(
+        hub.git(&["merge-base", "--is-ancestor", &previous, "HEAD"])
+            .is_ok()
+    );
 }
 #[test]
 fn unchanged_close_update_and_identical_notes_have_distinct_invocation_semantics() {
@@ -554,18 +560,18 @@ fn unchanged_close_update_and_identical_notes_have_distinct_invocation_semantics
     assert_eq!(index.issue_by_id(id.as_bytes()).unwrap().log.len(), 3);
     let head = git(&hub, &["rev-parse", "HEAD"]);
     s.ok(&["update", id, "--title", "Semantic test"]);
-    assert_eq!(git(&hub, &["rev-parse", "HEAD"]), head);
+    assert_authored_unchanged(&hub, &head);
     for args in [
         vec!["update", id, "--title", ""],
         vec!["update", id, "--priority", "9"],
     ] {
         assert!(!s.cli(&args).status.success());
     }
-    assert_eq!(git(&hub, &["rev-parse", "HEAD"]), head);
+    assert_authored_unchanged(&hub, &head);
     s.ok(&["close", id, "-r", "completed"]);
     let head = git(&hub, &["rev-parse", "HEAD"]);
     s.ok(&["close", id, "-r", "completed"]);
-    assert_eq!(git(&hub, &["rev-parse", "HEAD"]), head);
+    assert_authored_unchanged(&hub, &head);
 }
 #[test]
 fn native_branch_discovery_config_unknowns_and_overrides_survive_init() {
@@ -687,7 +693,7 @@ fn next_idempotent_mutation_pushes_stranded_commits_with_no_new_log() {
             .unwrap()
             .pushed
     );
-    assert_eq!(hub.git(&["rev-parse", "HEAD"]).unwrap(), before);
+    assert_authored_unchanged(&hub.dir, &before);
     assert_eq!(
         hub.git(&["rev-list", "--count", "origin/main..HEAD"])
             .unwrap(),
@@ -822,6 +828,9 @@ struct IdenticalNoteRace {
     fired: bool,
 }
 impl Operation for IdenticalNoteRace {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         self.primary.subject()
     }
@@ -1113,6 +1122,9 @@ struct UnrelatedNativeRace {
     survived: Vec<bool>,
 }
 impl Operation for UnrelatedNativeRace {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         self.primary.subject()
     }
@@ -1208,3 +1220,29 @@ mod review_regressions;
 mod safety;
 #[path = "native/upgrade.rs"]
 mod upgrade;
+
+#[path = "native/operation_receipts.rs"]
+mod operation_receipts;
+
+// Successful no-ops now commit durable receipts while retaining authored bytes.
+fn assert_authored_unchanged(hub: &Path, before: &str) {
+    assert_eq!(
+        git(
+            hub,
+            &[
+                "diff",
+                before,
+                "HEAD",
+                "--",
+                ".",
+                ":(exclude).bn-operations"
+            ]
+        ),
+        ""
+    );
+}
+fn assert_failure_receipt(output: &Output) {
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(value["error"].is_string(), "{value}");
+    assert!(value["receipt"].is_object(), "{value}");
+}

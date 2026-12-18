@@ -918,3 +918,31 @@ fn real_cli_and_http_writers_wait_then_preserve_both_notes() {
         "0"
     );
 }
+
+#[test]
+fn http_operation_id_returns_saved_result_and_rejects_changed_intent() {
+    let f = Fixture::new();
+    let s = Server::new(&f);
+    let body = json!({"operation_id":"http-once","title":"Once through HTTP"});
+    let (code, first) = s.json("POST", "/api/projects/p/issues", body.clone());
+    assert_eq!(code, 201, "{first}");
+    assert_eq!(first["receipt"]["operation_id"], "http-once");
+    assert_eq!(first["receipt"]["publication"], "published");
+    let (code, second) = s.json("POST", "/api/projects/p/issues", body);
+    assert_eq!(code, 201, "{second}");
+    assert_eq!(first["id"], second["id"]);
+    assert_eq!(first["commit"], second["commit"]);
+    let (code, changed) = s.json(
+        "POST",
+        "/api/projects/p/issues",
+        json!({"operation_id":"http-once","title":"Different intent"}),
+    );
+    assert_eq!(code, 409, "{changed}");
+    assert!(
+        changed["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("intent digest")
+    );
+    assert!(changed["receipt"].is_object());
+}

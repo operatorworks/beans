@@ -7,6 +7,15 @@ use beans_kernel::retry::{
 use std::path::{Path, PathBuf};
 
 pub trait Operation {
+    /// Canonical typed caller intent, excluding generated IDs and timestamps.
+    fn intent(&self) -> serde_json::Value;
+    fn result(&self) -> serde_json::Value {
+        serde_json::Value::Null
+    }
+    fn restore_result(&mut self, _value: serde_json::Value) -> Result<(), Error> {
+        Ok(())
+    }
+
     fn subject(&self) -> String;
     /// After a retry changes ancestry, the Git boundary verifies whether this
     /// invocation's nonce-bearing commit survived. Missing is distinct from a
@@ -20,6 +29,7 @@ pub struct MutationResult {
     pub sha: String,
     pub pushed: bool,
     pub message: String,
+    pub receipt: Option<super::Receipt>,
 }
 pub struct Hub {
     pub dir: PathBuf,
@@ -29,6 +39,7 @@ pub struct Hub {
     pub branch: String,
     pub actor: String,
     pub no_sync: bool,
+    pub operation_id: Option<String>,
     pub throttle: std::time::Duration,
 }
 #[path = "channel_refresh.rs"]
@@ -37,9 +48,25 @@ mod channel_refresh;
 mod hub_git;
 #[path = "hub_state.rs"]
 mod hub_state;
+#[path = "receipt.rs"]
+mod receipt;
+pub use receipt::{Publication, Receipt};
 impl Hub {
-    fn apply_commit(&self, op: &mut dyn Operation, nonce: &str) -> Result<Option<String>, Error> {
-        let journal = serde_json::json!({"subject": op.subject(), "nonce": nonce});
+    fn apply_commit(
+        &self,
+        op: &mut dyn Operation,
+        record: &receipt::Record,
+        replay: bool,
+    ) -> Result<Option<String>, Error> {
+        let nonce = &record.nonce;
+        if let Some(existing) = self.operation_record(&record.operation_id)? {
+            record.check(&existing)?;
+            if !replay || existing.nonce != record.nonce {
+                op.restore_result(existing.output)?;
+                return Ok(Some(self.operation_commit(&record.operation_id)?));
+            }
+        }
+        let journal = serde_json::json!({"subject": op.subject(), "nonce": nonce, "operation_id": record.operation_id});
         self.state.write(
             "op-journal.json",
             &serde_json::to_vec(&journal).map_err(|e| Error::new(e.to_string()))?,
@@ -55,10 +82,7 @@ impl Hub {
             super::diagnostics::result(&apply),
             None,
         );
-        let paths = apply?;
-        if paths.is_empty() {
-            return Ok(None);
-        }
+        let mut paths = apply?;
         if paths.iter().any(|p| {
             p.is_absolute()
                 || p.components()
@@ -66,6 +90,15 @@ impl Hub {
         }) {
             return Err(Error::new("operation returned unsafe staging path".into()));
         }
+        let mut completed = record.clone();
+        completed.output = op.result();
+        let path = receipt::record_path(&record.operation_id);
+        crate::gitops::write_hub_file(
+            &self.dir,
+            &path,
+            &serde_json::to_vec(&completed).map_err(|e| Error::new(e.to_string()))?,
+        )?;
+        paths.push(path);
         let mut args = vec![std::ffi::OsString::from("add"), "-A".into(), "--".into()];
         args.extend(paths.into_iter().map(PathBuf::into_os_string));
         self.raw_git(args, "add")?.checked("add")?;
@@ -81,39 +114,29 @@ impl Hub {
     }
     pub fn mutate(&self, op: &mut dyn Operation) -> Result<MutationResult, Error> {
         super::diagnostics::operation(self.executor.policy.diagnostics, "mutate", || {
-            self.mutate_inner(op)
+            self.mutate_receipted(op, self.operation_id.as_deref())
         })
     }
-    fn mutate_inner(&self, op: &mut dyn Operation) -> Result<MutationResult, Error> {
-        let _lock = self.lock()?;
-        self.legacy_gate()?;
-        self.preflight()?;
-        self.commit_strays()?;
-        if !self.no_sync {
-            match self.git(&["fetch", "--quiet", "origin"]) {
-                Ok(_) => self.rebase()?,
-                Err(e)
-                    if matches!(
-                        e.category(),
-                        Some(
-                            ErrorCategory::GitTimeout
-                                | ErrorCategory::GitCleanup
-                                | ErrorCategory::GitSignaled
-                        )
-                    ) =>
-                {
-                    return Err(e.context(b"initial fetch stopped before Apply"));
-                }
-                Err(e) => super::diagnostics::warning(b"bn: fetch failed, working offline: ", &e),
-            }
-        }
-        let mut random = [0u8; 16];
-        getrandom::fill(&mut random).map_err(|e| Error::new(e.to_string()))?;
-        let nonce: String = random.iter().map(|b| format!("{b:02x}")).collect();
+    pub fn mutate_with_id(
+        &self,
+        op: &mut dyn Operation,
+        id: Option<&str>,
+    ) -> Result<MutationResult, Error> {
+        super::diagnostics::operation(self.executor.policy.diagnostics, "mutate", || {
+            self.mutate_receipted(op, id)
+        })
+    }
+    fn mutate_inner(
+        &self,
+        op: &mut dyn Operation,
+        record: &receipt::Record,
+    ) -> Result<MutationResult, Error> {
+        let nonce = &record.nonce;
         let mut budget = AttemptBudget::for_mutation();
         let mut result = MutationResult::default();
+        let mut replay = false;
         loop {
-            if let Some(sha) = self.apply_commit(op, &nonce)? {
+            if let Some(sha) = self.apply_commit(op, record, replay)? {
                 result.sha = sha;
             } else if !self.no_sync && self.ahead()? == 0 {
                 self.clear_journal()?;
@@ -164,6 +187,7 @@ impl Hub {
                         ))
                         .categorized(ErrorCategory::GitFailure));
                     }
+                    receipt::backoff(3 - budget.remaining())?;
                     self.git(&["fetch", "--quiet", "origin"])?;
                     let rebase = self.git(&["rebase", "--quiet", &self.remote_ref()]);
                     if rebase.is_ok() {
@@ -173,7 +197,10 @@ impl Hub {
                             "--format=%H",
                             &format!("--grep=^Bn-Run: {nonce}$"),
                         ])?;
-                        op.after_rebase(self.nonce_present(&nonce)?);
+                        let present =
+                            self.nonce_present(nonce)? && self.operation_effect_present(record)?;
+                        op.after_rebase(present);
+                        replay = true;
                         continue;
                     }
                     let rebase_error = rebase.unwrap_err();
@@ -199,7 +226,7 @@ impl Hub {
                     }
                     let head = self.git(&["rev-parse", "HEAD"])?;
                     let count = self.ahead()?;
-                    let owned = self.owned_head(&nonce)?;
+                    let owned = self.owned_head(nonce)?;
                     let facts = RetryFacts {
                         operation_present: owned.is_some(),
                         head_is_operation: owned.as_ref() == Some(&head),
@@ -211,7 +238,8 @@ impl Hub {
                         RetryAction::DiscardOwnedAndReplay => {
                             self.git(&["reset", "--hard", "--quiet", &self.remote_ref()])?;
                             result.sha.clear();
-                            op.after_rebase(self.nonce_present(&nonce)?);
+                            op.after_rebase(self.nonce_present(nonce)?);
+                            replay = true;
                         }
                         _ => {
                             return Err(Error::new(
@@ -254,7 +282,7 @@ impl Hub {
                 Err(PushFailure::Failed(e)) => {
                     return Err(e.context(b"sync publication failed; local history preserved"));
                 }
-                Err(PushFailure::Contention(_cause)) => (),
+                Err(PushFailure::Contention(_cause)) => receipt::backoff(3 - budget.remaining())?,
             }
         }
         Err(
