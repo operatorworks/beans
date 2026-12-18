@@ -836,7 +836,18 @@ fn native_http_git_deadline_hook_failure_and_cli_lock_share_state() {
     );
     assert_eq!(code, 502, "{response}");
     assert_eq!(response["error"]["code"], "git_error");
-    assert!(cli_hub.journal_path().exists());
+    assert!(!cli_hub.journal_path().exists());
+    assert_eq!(response["receipt"]["publication"], "unknown");
+    assert!(response["receipt"]["local_commit"].as_str().is_some());
+    assert!(
+        f.hub
+            .join(".bn-operations")
+            .join(format!(
+                "{}.json",
+                response["receipt"]["operation_id"].as_str().unwrap()
+            ))
+            .is_file()
+    );
     fs::remove_file(reject).unwrap();
     s.app.hub.sync().unwrap();
     assert!(!cli_hub.journal_path().exists());
