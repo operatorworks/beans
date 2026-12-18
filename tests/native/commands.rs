@@ -446,7 +446,7 @@ fn native_plan_bundle_stale_revision_roundtrip_and_node_workflows() {
     );
     let head = git(&s.path("home/hub"), &["rev-parse", "HEAD"]);
     s.ok(&["plan", "put", roundtrip.to_str().unwrap()]);
-    assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
+    assert_authored_unchanged(&s.path("home/hub"), &head);
     s.ok(&["project", "create", "another"]);
     assert!(
         !s.cli(&[
@@ -749,7 +749,7 @@ fn native_alias_registry_closed_filters_and_partial_close_failure() {
     s.ok(&["reopen", &a]);
     let head = git(&s.path("home/hub"), &["rev-parse", "HEAD"]);
     s.ok(&["reopen", &a]);
-    assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
+    assert_authored_unchanged(&s.path("home/hub"), &head);
     s.ok(&["doc", "new", "demo-collision", "--global"]);
     let hub = Hub::new(
         s.path("home/hub"),
@@ -840,12 +840,7 @@ fn native_live_bd_export_force_rerun_is_no_change_and_no_hub_errors() {
             .unwrap()
             .is_empty()
     );
-    assert_eq!(
-        git(&hub, &["rev-parse", "HEAD"]),
-        before,
-        "{}",
-        git(&hub, &["show", "--format=", "--"])
-    );
+    assert_authored_unchanged(&hub, &before);
 }
 #[test]
 fn native_basename_parent_cycle_alias_registry_and_second_import_fixture() {

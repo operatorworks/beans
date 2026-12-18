@@ -328,10 +328,7 @@ fn prompt_public_cli_raw_audit_bytes_obey_single_entry_and_noop_contract() {
     assert_eq!(count(&claimed, b": prompt claimed"), 1);
     sandbox.ok(&["prompt", "update", &claim_id, "--claim"]);
     assert_eq!(fs::read(&claim_path).unwrap(), claimed);
-    assert_eq!(
-        git(&sandbox.path("home/hub"), &["rev-parse", "HEAD"]),
-        claim_head
-    );
+    assert_authored_unchanged(&sandbox.path("home/hub"), &claim_head);
 }
 
 fn assert_authored_bytes(raw: &[u8]) {

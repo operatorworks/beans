@@ -35,6 +35,6 @@ pub fn execute(m: &ArgMatches, hub: &Hub, resolved: &Resolved, _json: bool) -> R
         result = hub.mutate(&mut op)?;
     }
     output(
-        &serde_json::json!({"report":op.report,"dry_run":dry,"commit":result.sha,"pushed":result.pushed}),
+        &serde_json::json!({"report":op.report,"dry_run":dry,"commit":result.sha,"receipt":result.receipt,"pushed":result.pushed}),
     )
 }

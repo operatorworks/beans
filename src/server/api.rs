@@ -22,6 +22,9 @@ pub(super) fn failure(e: Error) -> Response {
             | crate::domain::error::ErrorCategory::GitCleanup,
         ) => Some((502, "git_error")),
         Some(crate::domain::error::ErrorCategory::GitConflict) => Some((409, "git_conflict")),
+        Some(crate::domain::error::ErrorCategory::OperationConflict) => {
+            Some((409, "operation_conflict"))
+        }
         None => None,
     };
     let (status, code) = if let Some(category) = category {
@@ -35,7 +38,11 @@ pub(super) fn failure(e: Error) -> Response {
     } else {
         (400, "validation_error")
     };
-    error(status, code, &message)
+    (
+        StatusCode::from_u16(status).unwrap(),
+        Json(json!({"error":{"code":code,"message":message},"receipt":e.receipt()})),
+    )
+        .into_response()
 }
 pub(super) fn decode(raw: &str) -> Option<String> {
     let mut out = Vec::new();

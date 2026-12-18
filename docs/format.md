@@ -372,3 +372,10 @@ user.name` > `USER`.
 ## Channel records
 
 Project conversations live in `projects/<project>/channels/<channel-id>/`. The immutable `channel.md` manifest contains the ID, project-scoped name, creator, initial participants, creation time, and optional issue reference. Separate immutable Markdown records hold messages, additive membership, and actor-specific acknowledgement receipts. Message frontmatter contains identity, actor, optional session, retry key, timestamp, recipients, reply ID, and references. Message bodies remain Markdown. JSON frontmatter is valid YAML. Exact-ID observation cursors and per-message receipts avoid high-water timestamp loss. See [Agent channels](channels.md) for the protocol and limitations.
+
+
+Hub root `.bn-operations/ID.json` stores immutable operation identity, SHA-256
+intent digest, invocation nonce and adapter result. The Git boundary commits it
+with the affected documents, including semantic no-op results; normal indexing,
+search and wiki routes ignore this hidden directory. Its history and clone-local
+operation reservations/receipts are recovery evidence, not disposable cache.

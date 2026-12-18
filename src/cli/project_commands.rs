@@ -41,9 +41,18 @@ pub(super) fn execute(matches: &ArgMatches, hub: &Hub) -> Result<(), Error> {
     let operation_id = request.operation_id.clone();
     let mut operation =
         ContentMutation::new(Resolved::default(), ContentChange::ProjectApply(request));
-    let result = hub.mutate(&mut operation)?;
+    if hub
+        .operation_id
+        .as_ref()
+        .is_some_and(|id| id != &operation_id)
+    {
+        return Err(Error::new(
+            "--operation-id must match the project request operation_id".into(),
+        ));
+    }
+    let result = hub.mutate_with_id(&mut operation, Some(&operation_id))?;
     output(
         &serde_json::json!({"schema_version":1,"operation_id":operation_id,"replayed":operation.project_replayed,
-        "project":operation.project_snapshot,"commit":result.sha,"sha":result.sha,"pushed":result.pushed,"message":result.message}),
+        "project":operation.project_snapshot,"commit":result.sha,"sha":result.sha,"receipt":result.receipt,"pushed":result.pushed,"message":result.message}),
     )
 }

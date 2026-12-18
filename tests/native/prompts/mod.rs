@@ -30,6 +30,9 @@ struct PromptRace {
     survived: Vec<bool>,
 }
 impl Operation for PromptRace {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         self.primary.subject()
     }
@@ -53,6 +56,9 @@ struct FuturePromptUpdate {
     at: beans::domain::issue::Timestamp,
 }
 impl Operation for FuturePromptUpdate {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         "future prompt update".into()
     }
@@ -83,6 +89,9 @@ struct FuturePromptRace {
     survived: Vec<bool>,
 }
 impl Operation for FuturePromptRace {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         self.primary.subject()
     }
@@ -105,6 +114,9 @@ struct ReplayProbe {
     survived: Vec<bool>,
 }
 impl Operation for ReplayProbe {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         self.primary.subject()
     }
@@ -122,6 +134,9 @@ struct MalformedPromptArtifact {
     bytes: Vec<u8>,
 }
 impl Operation for MalformedPromptArtifact {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         "concurrent malformed prompt artifact".into()
     }
@@ -142,6 +157,9 @@ struct PromptCreateReservationRace {
     artifact: Option<(PathBuf, Vec<u8>)>,
 }
 impl Operation for PromptCreateReservationRace {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         self.primary.subject()
     }

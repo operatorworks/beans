@@ -402,11 +402,9 @@ fn reject_unchanged(s: &Sandbox, id: &str, extra: &[&str], diagnostic: &str) {
     args.extend_from_slice(extra);
     let output = s.cli(&args);
     assert!(!output.status.success(), "unexpected success for {args:?}");
-    assert!(
-        output.stdout.is_empty(),
-        "failure emitted success JSON: {:?}",
-        output.stdout
-    );
+    if !output.stdout.is_empty() {
+        assert_failure_receipt(&output);
+    }
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
         format!("bn: {diagnostic}\n")

@@ -8,7 +8,7 @@ use crate::{
     vault::{Index, LoadOptions, NoteData, NoteKind, Resolved},
 };
 use std::path::{Path, PathBuf};
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub enum ContentChange {
     ProjectApply(super::projects::ProjectRequest),
     Remember {
@@ -42,7 +42,6 @@ pub struct ContentMutation {
     pub explicit_workflow: Option<PathBuf>,
     pub project_snapshot: Option<super::projects::ProjectSnapshot>,
     pub project_replayed: bool,
-    project_authored: bool,
     present: bool,
     at: crate::domain::issue::Timestamp,
 }
@@ -58,7 +57,6 @@ impl ContentMutation {
             id: String::new(),
             project_snapshot: None,
             project_replayed: false,
-            project_authored: false,
             actor: "bn".into(),
             explicit_workflow: std::env::var_os("BN_CONFIG")
                 .filter(|v| !v.is_empty())
@@ -69,20 +67,57 @@ impl ContentMutation {
     }
 }
 impl Operation for ContentMutation {
+    fn intent(&self) -> serde_json::Value {
+        let global = matches!(
+            self.change,
+            ContentChange::Remember { global: true, .. }
+                | ContentChange::Forget { global: true, .. }
+                | ContentChange::Doc { global: true, .. }
+        );
+        let project = if global {
+            &[][..]
+        } else {
+            self.resolved.project.as_slice()
+        };
+        let remote = if matches!(self.change, ContentChange::Project { .. }) {
+            Some(&self.resolved.repo_remote)
+        } else {
+            None
+        };
+        serde_json::json!({"kind":"content","actor":self.actor,"project":project,"remote":remote,"change":self.change})
+    }
+    fn result(&self) -> serde_json::Value {
+        serde_json::json!({"id":self.id,"project_snapshot":self.project_snapshot})
+    }
+    fn restore_result(&mut self, value: serde_json::Value) -> Result<(), Error> {
+        self.id = serde_json::from_value(value["id"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        self.project_snapshot = serde_json::from_value(value["project_snapshot"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        self.project_replayed = true;
+        Ok(())
+    }
+
     fn subject(&self) -> String {
         format!("bn: content {}", self.id)
     }
     fn after_rebase(&mut self, present: bool) {
         self.present = present;
-        self.project_authored &= present;
     }
     fn apply(&mut self, hub: &Path) -> Result<Vec<PathBuf>, Error> {
         if let ContentChange::ProjectApply(request) = &self.change {
-            let (paths, snapshot, replayed) = request.apply(hub)?;
+            // Invocation-owned replay validates the exact authored revision;
+            // caller retries are restored by the shared operation ledger.
+            if self.present
+                && let Some(snapshot) = &self.project_snapshot
+                && super::projects::inspect(hub, &request.project_id)?.revision == snapshot.revision
+            {
+                return Ok(vec![]);
+            }
+            let (paths, snapshot) = request.apply(hub)?;
             self.id = request.project_id.clone();
             self.project_snapshot = Some(snapshot);
-            self.project_replayed = replayed && !self.project_authored;
-            self.project_authored |= !replayed;
+            self.present = true;
             return Ok(paths);
         }
         let project = String::from_utf8_lossy(&self.resolved.project);

@@ -42,6 +42,7 @@ impl Hub {
             branch,
             actor,
             no_sync,
+            operation_id: None,
             throttle,
             executor: crate::gitops::GitExecutor::default(),
         })
