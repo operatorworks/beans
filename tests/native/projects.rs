@@ -391,3 +391,45 @@ fn old_project_retry_returns_original_snapshot_after_later_rename() {
     assert_eq!(retry["commit"], first["commit"]);
     assert_eq!(inspect(&s)["project"]["name"], "Renamed");
 }
+
+#[test]
+fn fresh_operation_noops_preserve_project_bytes_revision_and_optimistic_edit() {
+    let s = fixture();
+    let created = apply(
+        &s,
+        &request(
+            "create",
+            None,
+            json!({"type":"create","name":"Stable","repositories":[repo("1","first")]}),
+        ),
+    );
+    let revision = created["project"]["revision"].as_str().unwrap();
+    let config = s.path("home/hub/projects/project-stable/beans.toml");
+    let original = fs::read(&config).unwrap();
+    for (id, change) in [
+        ("noop-rename", json!({"type":"rename","name":"Stable"})),
+        (
+            "noop-member",
+            json!({"type":"add_repository","repository":repo("1","first")}),
+        ),
+        (
+            "noop-remove",
+            json!({"type":"remove_repository","repository_id":"99"}),
+        ),
+    ] {
+        let no_op = apply(&s, &request(id, Some(revision), change));
+        assert_eq!(no_op["project"], created["project"]);
+        assert_eq!(fs::read(&config).unwrap(), original);
+        assert_eq!(no_op["replayed"], false);
+    }
+    let renamed = apply(
+        &s,
+        &request(
+            "real-rename",
+            Some(revision),
+            json!({"type":"rename","name":"Changed"}),
+        ),
+    );
+    assert_eq!(renamed["project"]["name"], "Changed");
+    assert_ne!(renamed["project"]["revision"], revision);
+}

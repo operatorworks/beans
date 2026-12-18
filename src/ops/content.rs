@@ -42,7 +42,6 @@ pub struct ContentMutation {
     pub explicit_workflow: Option<PathBuf>,
     pub project_snapshot: Option<super::projects::ProjectSnapshot>,
     pub project_replayed: bool,
-    project_authored: bool,
     present: bool,
     at: crate::domain::issue::Timestamp,
 }
@@ -58,7 +57,6 @@ impl ContentMutation {
             id: String::new(),
             project_snapshot: None,
             project_replayed: false,
-            project_authored: false,
             actor: "bn".into(),
             explicit_workflow: std::env::var_os("BN_CONFIG")
                 .filter(|v| !v.is_empty())
@@ -105,15 +103,21 @@ impl Operation for ContentMutation {
     }
     fn after_rebase(&mut self, present: bool) {
         self.present = present;
-        self.project_authored &= present;
     }
     fn apply(&mut self, hub: &Path) -> Result<Vec<PathBuf>, Error> {
         if let ContentChange::ProjectApply(request) = &self.change {
-            let (paths, snapshot, replayed) = request.apply(hub)?;
+            // Invocation-owned replay validates the exact authored revision;
+            // caller retries are restored by the shared operation ledger.
+            if self.present
+                && let Some(snapshot) = &self.project_snapshot
+                && super::projects::inspect(hub, &request.project_id)?.revision == snapshot.revision
+            {
+                return Ok(vec![]);
+            }
+            let (paths, snapshot) = request.apply(hub)?;
             self.id = request.project_id.clone();
             self.project_snapshot = Some(snapshot);
-            self.project_replayed = replayed && !self.project_authored;
-            self.project_authored |= !replayed;
+            self.present = true;
             return Ok(paths);
         }
         let project = String::from_utf8_lossy(&self.resolved.project);

@@ -515,3 +515,80 @@ fn dependency_cycle_after_rebase_never_becomes_a_published_saved_result() {
             .is_empty()
     );
 }
+
+#[test]
+fn completed_publication_retry_rebases_without_retaining_a_stale_staging_journal() {
+    let s = initialized();
+    let hub = native_hub(&s);
+    hook(&hub, "pre-push", "exit 1");
+    let args = [
+        "--json",
+        "--operation-id",
+        "staging-ended",
+        "create",
+        "Publish later",
+    ];
+    let first = s.cli(&args);
+    assert!(!first.status.success());
+    assert!(!hub.state_path().join("op-journal.json").exists());
+    assert!(
+        hub.git(&["for-each-ref", "--format=%(refname)", "refs/bn/recovery/"])
+            .unwrap()
+            .is_empty()
+    );
+    let other = s.clone_hub(&s.path("remote.git"), "other");
+    fs::write(other.dir.join("unrelated.md"), "remote change\n").unwrap();
+    other.git(&["add", "-A"]).unwrap();
+    git(&other.dir, &["commit", "-m", "unrelated change"]);
+    other.git(&["push", "origin", "main"]).unwrap();
+    let retry = s.cli(&args);
+    assert!(!retry.status.success());
+    assert_eq!(parsed(&retry)["receipt"]["retryable"], true);
+    fs::remove_file(hub.dir.join(".git/hooks/pre-push")).unwrap();
+    hub.sync().unwrap();
+    let published = parsed(&s.cli(&args));
+    assert_eq!(published["id"], parsed(&first)["receipt"]["result"]["id"]);
+    assert_eq!(published["receipt"]["publication"], "published");
+    assert_eq!(
+        fs::read_to_string(hub.dir.join("unrelated.md")).unwrap(),
+        "remote change\n"
+    );
+}
+
+#[test]
+fn channel_saved_result_failure_preserves_uncertain_delivery_and_recovery() {
+    let s = initialized();
+    let channel = parsed(&s.cli(&["--json", "channel", "create", "receipt-room"]));
+    let hub = native_hub(&s);
+    hook(&hub, "pre-push", "exit 1");
+    let args = [
+        "--json",
+        "--operation-id",
+        "channel-receipt",
+        "channel",
+        "send",
+        channel["id"].as_str().unwrap(),
+        "--key",
+        "same",
+        "-d",
+        "Keep this message",
+    ];
+    let first = s.cli(&args);
+    let second = s.cli(&args);
+    for output in [&first, &second] {
+        assert!(!output.status.success());
+        let value = parsed(output);
+        assert_eq!(value["delivery"], "uncertain");
+        assert!(value["retry"].as_str().unwrap().contains("same channel"));
+        assert_eq!(value["receipt"]["publication"], "unknown");
+        assert_eq!(value["receipt"]["retryable"], true);
+    }
+    assert_eq!(parsed(&first)["id"], parsed(&second)["id"]);
+    assert_eq!(
+        parsed(&first)["receipt"]["local_commit"],
+        parsed(&second)["receipt"]["local_commit"]
+    );
+    fs::remove_file(hub.dir.join(".git/hooks/pre-push")).unwrap();
+    hub.sync().unwrap();
+    assert_eq!(parsed(&s.cli(&args))["delivery"], "published");
+}

@@ -53,9 +53,8 @@ selected entries. Membership holds at most 100 repositories. Later membership
 changes never silently rename the project. Beans validates stored identity and
 shape. Forge checks current GitHub access through its service connection.
 
-The `github_project` field in `beans.toml` stores membership, archive state, and
-caller operation receipts. Root `remotes` mirrors managed membership for the
-existing resolver. Legacy `project create` and `project link` refuse managed
+The `github_project` field in `beans.toml` stores membership and archive state.
+Root `remotes` mirrors managed membership for the existing resolver. Legacy `project create` and `project link` refuse managed
 projects. The root `prefix`, workflow, unowned TOML values, and comments survive
 managed edits.
 
@@ -68,8 +67,9 @@ registration. They do not certify remote publication. A snapshot has `id`,
 
 ## Retry and publication
 
-The operation receipt and authored effect share one atomic config replacement
-inside the existing locked Git mutation. Same operation identity and same
+The shared `.bn-operations` result and authored configuration changes share
+one commit inside the locked Git mutation. Semantic no-ops preserve configuration
+bytes and project revisions. Same operation identity and same
 canonical request produce a no-op, even if the original expected revision is
 now old. Reusing that identity with different instructions fails. Receipts are
 retained permanently within this contract.

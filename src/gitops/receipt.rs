@@ -56,7 +56,7 @@ impl Record {
 pub(super) fn record_path(id: &str) -> PathBuf {
     PathBuf::from(".bn-operations").join(format!("{id}.json"))
 }
-fn validate_id(id: &str) -> Result<(), Error> {
+pub(crate) fn validate_id(id: &str) -> Result<(), Error> {
     if id.is_empty()
         || id.len() > 128
         || !id
@@ -428,6 +428,7 @@ impl Hub {
                 &record_path(id).to_string_lossy(),
             ])?;
             if trees.lines().any(|value| value == tree) {
+                self.clear_journal()?;
                 return Ok(true);
             }
             if journal["base_head"].as_str() != Some(self.git(&["rev-parse", "HEAD"])?.as_str()) {
@@ -457,6 +458,7 @@ impl Hub {
                 )
                 .categorized(ErrorCategory::GitConflict));
             }
+            self.clear_journal()?;
             return Ok(true);
         }
         if self.operation_record(id)?.is_some() {

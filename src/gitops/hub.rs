@@ -50,6 +50,7 @@ mod hub_git;
 mod hub_state;
 #[path = "receipt.rs"]
 mod receipt;
+pub(crate) use receipt::validate_id as validate_operation_id;
 pub use receipt::{Publication, Receipt};
 impl Hub {
     fn apply_commit(
@@ -128,7 +129,7 @@ impl Hub {
             self.raw_git(args, "add")?.checked("add")?;
         }
         let authored = self.raw_git(["diff", "--cached", "--quiet"], "diff")?;
-        let had_effects = match authored.status.code() {
+        let staged_changes = match authored.status.code() {
             Some(0) => false,
             Some(1) => true,
             _ => return Err(authored.checked("diff").unwrap_err()),
@@ -141,8 +142,28 @@ impl Hub {
         let mut completed = record.clone();
         completed.completed = true;
         completed.output = op.result();
-        completed.had_effects = had_effects;
-        if !had_effects
+        completed.had_effects = if validating {
+            let effects = self.raw_git(
+                [
+                    "diff",
+                    "--cached",
+                    "--quiet",
+                    "HEAD^",
+                    "--",
+                    ".",
+                    ":(exclude).bn-operations",
+                ],
+                "diff",
+            )?;
+            match effects.status.code() {
+                Some(0) => false,
+                Some(1) => true,
+                _ => return Err(effects.checked("diff").unwrap_err()),
+            }
+        } else {
+            staged_changes
+        };
+        if !staged_changes
             && existing
                 .as_ref()
                 .is_some_and(|r| r.output == completed.output)
@@ -150,6 +171,7 @@ impl Hub {
             if validating {
                 self.finish_replay_validation()?;
             }
+            self.clear_journal()?;
             return Ok(None);
         }
         let path = receipt::record_path(&record.operation_id);
@@ -200,6 +222,9 @@ impl Hub {
         if validating {
             self.finish_replay_validation()?;
         }
+        // Staging recovery ends at a verified commit. Publication uncertainty
+        // lives in the immutable result and receipt, which survive rebasing.
+        self.clear_journal()?;
         self.git(&["rev-parse", "HEAD"]).map(Some)
     }
     pub fn mutate(&self, op: &mut dyn Operation) -> Result<MutationResult, Error> {

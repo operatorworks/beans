@@ -37,7 +37,7 @@ pub fn run() -> std::process::ExitCode {
                         )
                     );
                 } else {
-                    eprintln!("bn: receipt {receipt}");
+                    gitops::diagnostics::message(format!("bn: receipt {receipt}\n").into_bytes());
                 }
             }
             gitops::diagnostics::warning(b"bn: ", &error);

@@ -126,10 +126,12 @@ pub(super) fn mutation_output(
     } else {
         println!("{id}");
         if let Some(receipt) = &result.receipt {
-            eprintln!("bn: receipt {}", serde_json::to_string(receipt).unwrap());
+            crate::gitops::diagnostics::message(
+                format!("bn: receipt {}\n", serde_json::to_string(receipt).unwrap()).into_bytes(),
+            );
         }
         if !result.message.is_empty() {
-            eprintln!("bn: {}", result.message);
+            crate::gitops::diagnostics::message(format!("bn: {}\n", result.message).into_bytes());
         }
         Ok(())
     }

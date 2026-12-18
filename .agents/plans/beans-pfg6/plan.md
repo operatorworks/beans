@@ -37,3 +37,8 @@ owned commit; unresolved revalidation quarantines publication. Protect every
 older pending event on all rebase paths, reject newly introduced relationship
 cycles, preserve immutable evidence, and report lock-unavailable state without
 unlocked Git reads. Use effective global intent and synchronized HTTP retry scope.
+
+Maintainability refinements: retire staging evidence at verified commit, measure
+amended authored effects against the parent, use the shared project identity
+ledger without changing revisions on no-ops, derive channel delivery from durable
+receipts, and deliver human receipts through bounded diagnostics.

@@ -28,7 +28,7 @@ fn timed_transaction_phases_preserve_history_and_recovery() {
         let journal = s.path("home/.beans-state/hub/op-journal.json");
         assert_eq!(
             journal.exists(),
-            matches!(phase, "add" | "diff" | "commit" | "push"),
+            matches!(phase, "add" | "diff" | "commit"),
             "{phase}"
         );
         if phase == "push" {

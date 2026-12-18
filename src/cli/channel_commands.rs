@@ -308,17 +308,34 @@ pub fn execute(
             } else {
                 println!("{}", operation.id());
                 if let Some(receipt) = &result.receipt {
-                    eprintln!("bn: receipt {}", serde_json::to_string(receipt).unwrap());
+                    crate::gitops::diagnostics::message(
+                        format!("bn: receipt {}\n", serde_json::to_string(receipt).unwrap())
+                            .into_bytes(),
+                    );
                 }
                 if !result.message.is_empty() {
-                    eprintln!("bn: {}", result.message);
+                    crate::gitops::diagnostics::message(
+                        format!("bn: {}\n", result.message).into_bytes(),
+                    );
                 }
                 Ok(())
             }
         }
         Err(mut error) => {
             if json_output {
-                let delivery = operation.failure_delivery();
+                let delivery = match error.receipt().and_then(|r| r["publication"].as_str()) {
+                    Some("published") => Delivery::Published,
+                    Some("local_only") => Delivery::Local,
+                    Some("rejected") => Delivery::Rejected,
+                    Some("unknown")
+                        if error
+                            .receipt()
+                            .is_some_and(|r| !r["local_commit"].is_null()) =>
+                    {
+                        Delivery::Uncertain
+                    }
+                    _ => operation.failure_delivery(),
+                };
                 let mut response = json!({"id":operation.failure_id(),"key":key,"pushed":false,"delivery":delivery,"error":error.to_string()});
                 if delivery == Delivery::Uncertain {
                     response["retry"] = json!(

@@ -5,6 +5,7 @@ mod file;
 pub use file::write_file;
 pub(crate) use file::{Temporary, temporary};
 mod hub;
+pub(crate) use hub::validate_operation_id;
 pub use hub::{Hub, MutationResult, Operation, Publication, Receipt};
 mod hub_file;
 pub(crate) use hub_file::check_hub_directory;

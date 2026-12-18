@@ -245,7 +245,7 @@ fn hand_edits_offline_no_sync_and_owned_temps_are_preserved_or_recovered() {
         .unwrap();
     let out = hub.mutate(&mut Append::new("offline note")).unwrap_err();
     assert!(out.to_string().contains("committed locally"));
-    assert!(hub.state_path().join("op-journal.json").exists());
+    assert!(!hub.state_path().join("op-journal.json").exists());
     hub.git(&["remote", "set-url", "origin", remote.to_str().unwrap()])
         .unwrap();
     hub.sync().unwrap();
@@ -422,7 +422,7 @@ fn conflict_preserves_unowned_history_even_with_matching_subject() {
     );
     assert!(!hub.dir.join(".git/rebase-merge").exists());
     assert_eq!(op.calls, 1);
-    assert!(hub.state_path().join("op-journal.json").exists());
+    assert!(!hub.state_path().join("op-journal.json").exists());
 }
 #[test]
 fn repeated_races_exhaust_three_pushes_and_preserve_last_commit() {
@@ -440,7 +440,7 @@ fn repeated_races_exhaust_three_pushes_and_preserve_last_commit() {
             .unwrap()
             .contains("retained note")
     );
-    assert!(hub.state_path().join("op-journal.json").exists());
+    assert!(!hub.state_path().join("op-journal.json").exists());
 }
 #[test]
 fn sync_conflict_aborts_without_discarding_local_commit() {
