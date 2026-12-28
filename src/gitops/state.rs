@@ -19,10 +19,12 @@ fn name(s: &OsStr) -> Result<CString, Error> {
 }
 fn directory(parent: &File, part: &OsStr) -> Result<File, Error> {
     let c = name(part)?;
-    if unsafe { libc::mkdirat(parent.as_raw_fd(), c.as_ptr(), 0o700) } < 0
-        && std::io::Error::last_os_error().kind() != std::io::ErrorKind::AlreadyExists
-    {
+    let made = unsafe { libc::mkdirat(parent.as_raw_fd(), c.as_ptr(), 0o700) };
+    if made < 0 && std::io::Error::last_os_error().kind() != std::io::ErrorKind::AlreadyExists {
         return Err(error(std::io::Error::last_os_error()));
+    }
+    if made == 0 {
+        parent.sync_all().map_err(error)?;
     }
     let fd = unsafe {
         libc::openat(
@@ -177,8 +179,10 @@ impl HubState {
         if fd < 0 {
             return Err(error(std::io::Error::last_os_error()));
         }
-        let result = unsafe { File::from_raw_fd(fd) }
+        let mut file = unsafe { File::from_raw_fd(fd) };
+        let result = file
             .write_all(bytes)
+            .and_then(|_| file.sync_all())
             .map_err(error);
         let dest = name(OsStr::new(entry))?;
         let result = result.and_then(|_| {
@@ -201,6 +205,6 @@ impl HubState {
                 libc::unlinkat(self.directory.as_raw_fd(), c.as_ptr(), 0);
             }
         }
-        result
+        result.and_then(|_| self.directory.sync_all().map_err(error))
     }
 }

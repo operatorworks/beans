@@ -32,8 +32,11 @@ use std::{
 };
 use tokio::sync::{mpsc, watch};
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
-pub type IssueWriter =
-    fn(&Hub, &mut crate::ops::IssueMutation) -> Result<crate::gitops::MutationResult, Error>;
+pub type IssueWriter = fn(
+    &Hub,
+    &mut crate::ops::IssueMutation,
+    Option<&str>,
+) -> Result<crate::gitops::MutationResult, Error>;
 pub struct App {
     pub write_issue: IssueWriter,
     pub hub: Hub,
@@ -55,7 +58,7 @@ impl App {
         let (reload, _) = watch::channel(0);
         let (shutdown, _) = watch::channel(false);
         Ok(Arc::new(Self {
-            write_issue: |hub, op| hub.mutate(op),
+            write_issue: |hub, op, id| hub.mutate_with_id(op, id),
             hub,
             project,
             index: RwLock::new(index),

@@ -67,14 +67,13 @@ pub struct ProjectRequest {
     pub expected_revision: Option<String>,
     pub change: ProjectChange,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ProjectState {
     repositories: Vec<GithubRepository>,
     archived: bool,
-    operations: BTreeMap<String, String>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ProjectSnapshot {
     pub id: String,
     pub name: String,
@@ -90,13 +89,6 @@ fn digest(bytes: &[u8]) -> String {
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     )
-}
-fn valid_operation(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 128
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
 }
 fn validate_name(name: &str) -> Result<(), Error> {
     if name.trim().is_empty() || name.len() > 200 || name.chars().any(char::is_control) {
@@ -144,16 +136,6 @@ fn state(source: &[u8]) -> Result<Option<ProjectState>, Error> {
                 "managed project has duplicate repository identities".into(),
             ));
         }
-    }
-    if state.operations.iter().any(|(id, hash)| {
-        !valid_operation(id)
-            || hash.len() != 71
-            || !hash.starts_with("sha256:")
-            || !hash[7..].bytes().all(|b| b.is_ascii_hexdigit())
-    }) {
-        return Err(Error::new(
-            "invalid managed project operation receipt".into(),
-        ));
     }
     Ok(Some(state))
 }
@@ -227,7 +209,8 @@ fn edit(source: &[u8], values: BTreeMap<&str, toml::Value>) -> Result<Vec<u8>, E
 impl ProjectRequest {
     pub fn validate(&self) -> Result<(), Error> {
         path(&self.project_id)?;
-        if self.schema_version != 1 || !valid_operation(&self.operation_id) {
+        crate::gitops::validate_operation_id(&self.operation_id)?;
+        if self.schema_version != 1 {
             return Err(Error::new(
                 "invalid project request schema or operation identity".into(),
             ));
@@ -268,7 +251,7 @@ impl ProjectRequest {
     pub(crate) fn apply(
         &self,
         hub: &Path,
-    ) -> Result<(Vec<std::path::PathBuf>, ProjectSnapshot, bool), Error> {
+    ) -> Result<(Vec<std::path::PathBuf>, ProjectSnapshot), Error> {
         self.validate()?;
         let relative = path(&self.project_id)?;
         check_hub_write_path(hub, Path::new(&relative))?;
@@ -277,24 +260,8 @@ impl ProjectRequest {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(Error::new(e.to_string())),
         };
-        let request_hash =
-            digest(&serde_json::to_vec(self).map_err(|e| Error::new(e.to_string()))?);
         let old = source.as_deref().map(state).transpose()?.flatten();
-        if let Some(previous) = old
-            .as_ref()
-            .and_then(|s| s.operations.get(&self.operation_id))
-        {
-            if previous != &request_hash {
-                return Err(Error::new(
-                    "project operation identity reused with conflicting request".into(),
-                ));
-            }
-            return Ok((
-                vec![],
-                snapshot(&self.project_id, source.as_deref().unwrap(), old.unwrap())?,
-                true,
-            ));
-        }
+        let previous = old.clone();
         let (mut state, mut name) = match (&self.change, source.as_deref(), old) {
             (ProjectChange::Create { name, repositories }, None, None) => {
                 let mut unique = Vec::new();
@@ -313,7 +280,6 @@ impl ProjectRequest {
                     ProjectState {
                         repositories: unique,
                         archived: false,
-                        operations: BTreeMap::new(),
                     },
                     name,
                 )
@@ -364,9 +330,12 @@ impl ProjectRequest {
             }
             ProjectChange::Archive => state.archived = true,
         }
-        state
-            .operations
-            .insert(self.operation_id.clone(), request_hash);
+        if previous.as_ref() == Some(&state)
+            && let Some(source) = source.as_deref()
+            && config::decode_project_config(source)?.name.to_string() == name
+        {
+            return Ok((vec![], snapshot(&self.project_id, source, state)?));
+        }
         let mut values = BTreeMap::from([
             ("name", toml::Value::String(name)),
             (
@@ -390,6 +359,6 @@ impl ProjectRequest {
         let bytes = edit(source.as_deref().unwrap_or_default(), values)?;
         let result = snapshot(&self.project_id, &bytes, state)?;
         write_hub_file(hub, Path::new(&relative), &bytes)?;
-        Ok((vec![relative.into()], result, false))
+        Ok((vec![relative.into()], result))
     }
 }

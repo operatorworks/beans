@@ -45,6 +45,25 @@ impl PlanMutation {
     }
 }
 impl Operation for PlanMutation {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"kind":"plan","project":self.resolved.project,"id":self.id,"change":match &self.change {
+            PlanChange::Put(bundle) => serde_json::json!({"put":bundle.files.iter().map(|(path, bytes)| (path.as_bytes(), bytes)).collect::<Vec<_>>()}),
+            PlanChange::Link {node, issue, unlink, force} => serde_json::json!({"node":node,"issue":issue,"unlink":unlink,"force":force}),
+        }})
+    }
+    fn result(&self) -> serde_json::Value {
+        serde_json::json!({"id":self.id,"path":self.path,"updated":self.updated})
+    }
+    fn restore_result(&mut self, value: serde_json::Value) -> Result<(), Error> {
+        self.id = serde_json::from_value(value["id"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        self.path = serde_json::from_value(value["path"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        self.updated = serde_json::from_value(value["updated"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        Ok(())
+    }
+
     fn subject(&self) -> String {
         format!("bn: plan {}", self.id)
     }

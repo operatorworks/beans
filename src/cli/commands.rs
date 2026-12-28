@@ -77,9 +77,16 @@ pub fn command() -> Command {
             .help("project name (overrides $BEANS_PROJECT and git auto-detection)")
             .num_args(1),
     );
-    root.subcommand(Command::new("capabilities").about("Report supported commands and embedded UI"))
-        .subcommand(Command::new("version").about("Report binary version and embedded UI"))
-        .subcommands(super::schema::commands())
+    root.arg(
+        Arg::new("operation-id")
+            .long("operation-id")
+            .global(true)
+            .num_args(1)
+            .help("durable mutation identity; reuse only with the same intent"),
+    )
+    .subcommand(Command::new("capabilities").about("Report supported commands and embedded UI"))
+    .subcommand(Command::new("version").about("Report binary version and embedded UI"))
+    .subcommands(super::schema::commands())
 }
 pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
     let (name, sub) = m.subcommand().unwrap();
@@ -214,6 +221,7 @@ fn execute_configured(
         std::time::Duration::from_nanos(config.throttle_duration() as u64),
     )?;
     hub.executor = executor;
+    hub.operation_id = super::dispatch::optional(&m, "operation-id");
     let resolver = crate::vault::PolicyGit(hub.executor.clone());
     if name == "init" {
         let mut user: toml::Value = match std::fs::read_to_string(&paths.config) {

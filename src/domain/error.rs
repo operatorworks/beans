@@ -9,28 +9,49 @@ pub enum ErrorCategory {
     GitSignaled,
     GitConflict,
     GitCleanup,
+    OperationConflict,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error {
     message: YamlString,
     category: Option<ErrorCategory>,
+    receipt: Option<Box<serde_json::Value>>,
+    response: Option<Box<serde_json::Value>>,
 }
 impl Error {
     pub fn new(message: String) -> Self {
         Self {
             message: message.into(),
             category: None,
+            receipt: None,
+            response: None,
         }
     }
     pub fn from_bytes(message: Vec<u8>) -> Self {
         Self {
             message: YamlString::from_bytes(message),
             category: None,
+            receipt: None,
+            response: None,
         }
     }
     pub fn categorized(mut self, category: ErrorCategory) -> Self {
         self.category = Some(category);
         self
+    }
+    pub fn with_receipt(mut self, receipt: serde_json::Value) -> Self {
+        self.receipt = Some(Box::new(receipt));
+        self
+    }
+    pub fn with_response(mut self, response: serde_json::Value) -> Self {
+        self.response = Some(Box::new(response));
+        self
+    }
+    pub fn response(&self) -> Option<&serde_json::Value> {
+        self.response.as_deref()
+    }
+    pub fn receipt(&self) -> Option<&serde_json::Value> {
+        self.receipt.as_deref()
     }
     pub fn category(&self) -> Option<ErrorCategory> {
         self.category
@@ -49,6 +70,8 @@ impl Error {
             Self {
                 message: YamlString::from_bytes([raw, b": ", rest].concat()),
                 category: self.category,
+                receipt: self.receipt.clone(),
+                response: self.response.clone(),
             }
         } else {
             self
@@ -62,6 +85,8 @@ impl Error {
         Self {
             message: YamlString::from_bytes(bytes),
             category: self.category,
+            receipt: self.receipt,
+            response: self.response,
         }
     }
 }

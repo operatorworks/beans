@@ -115,3 +115,16 @@ Permanent native HTTP tests use actual localhost requests and real Git effects t
 [Git write coordination](git-coordination.md) describes the lock shared with CLI
 writers and request-correlated diagnostic timings. Error categories survive
 context wrappers; runtime Git failures are not validation errors.
+
+
+Issue mutation JSON bodies accept optional `operation_id` with the same syntax
+and semantics as CLI `--operation-id`. Success and mutation-boundary failure
+responses carry the same `receipt` object as the CLI, including saved output,
+publication state and recovery argv. Reusing an ID with different typed intent
+returns HTTP 409 `operation_conflict`. IDs are scoped to the hub, and actor is
+part of the digest; equal CLI/HTTP issue intents under the same actor share the
+same reservation. Request IDs never mutate shared server configuration.
+
+Issue result records retain the original project and path. An explicit-ID retry
+can therefore validate its intent and return the saved result after issue
+deletion; it does not recreate the deleted issue. Changed intent remains a 409.

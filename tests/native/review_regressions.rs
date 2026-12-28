@@ -114,7 +114,7 @@ fn project_link_preserves_unknown_tables_comments_and_remote_array_trivia() {
             .success()
     );
     assert_eq!(fs::read(&path).unwrap(), bytes);
-    assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
+    assert_authored_unchanged(&s.path("home/hub"), &head);
 }
 
 #[test]
@@ -352,4 +352,72 @@ fn age_archive_rechecks_eligibility_after_push_race_and_rename_merge() {
             git(&hub.dir, &["rev-parse", "origin/main"])
         );
     }
+}
+
+#[test]
+fn archive_correction_with_no_final_effect_can_sync_after_failed_publication() {
+    let s = fixture();
+    let id = handoff(&s, "Aged handoff");
+    let info = json(&s, &["--json", "handoff", "show", &id]);
+    let path = PathBuf::from(info["path"].as_str().unwrap());
+    set_clock(&s.path("home/hub").join(&path), true, 1_577_836_800);
+    s.ok(&["sync"]);
+    let other = s.clone_hub(&s.path("remote.git"), "other");
+    set_clock(
+        &other.dir.join(&path),
+        true,
+        time::OffsetDateTime::now_utc().unix_timestamp(),
+    );
+    let refreshed = fs::read(other.dir.join(&path)).unwrap();
+    git(&other.dir, &["add", "-A"]);
+    git(
+        &other.dir,
+        &["commit", "-m", "refresh handoff during archive"],
+    );
+    let hub = Hub::new(
+        s.path("home/hub"),
+        s.path("cache"),
+        "main".into(),
+        "Native Tester".into(),
+        false,
+        Duration::ZERO,
+    )
+    .unwrap();
+    let marker = s.path("archive-raced");
+    hook(
+        &hub,
+        "pre-push",
+        &format!(
+            "test ! -f '{}' || exit 1\ntouch '{}'\ngit -C '{}' push -q origin main",
+            marker.display(),
+            marker.display(),
+            other.dir.display()
+        ),
+    );
+    let args = [
+        "--json",
+        "--operation-id",
+        "receipt-only-archive",
+        "handoff",
+        "archive",
+        "--older-than",
+        "30d",
+    ];
+    let result = s.cli(&args);
+    assert!(!result.status.success());
+    let record: serde_json::Value = serde_json::from_slice(
+        &fs::read(hub.dir.join(".bn-operations/receipt-only-archive.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(record["output"]["ids"], serde_json::json!([]));
+    assert_eq!(record["had_effects"], false);
+    assert_eq!(
+        hub.git(&["show", "--format=", "--name-only", "HEAD"])
+            .unwrap(),
+        ".bn-operations/receipt-only-archive.json"
+    );
+    fs::remove_file(hub.dir.join(".git/hooks/pre-push")).unwrap();
+    hub.sync().unwrap();
+    assert_eq!(fs::read(hub.dir.join(path)).unwrap(), refreshed);
+    assert_eq!(json(&s, &args)["receipt"]["publication"], "published");
 }

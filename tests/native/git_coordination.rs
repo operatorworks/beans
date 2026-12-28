@@ -26,6 +26,9 @@ fn timed_cli(s: &Sandbox, phase: &str, args: &[&str], after: bool) -> Output {
     let script = format!(
         r#"#!/bin/sh
 phase='{}'
+if test "$phase" = diff; then
+ case " $* " in *" --cached "*) ;; *) exec /usr/bin/git "$@";; esac
+fi
 for arg in "$@"; do
  if test "$arg" = "$phase"; then
   {}

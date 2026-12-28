@@ -254,7 +254,7 @@ fn ordered(mut messages: BTreeMap<String, Message>) -> Result<Vec<Message>, Erro
     }
     Ok(result)
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub enum ChannelChange {
     Create {
         name: String,
@@ -426,6 +426,18 @@ impl ChannelMutation {
     }
 }
 impl Operation for ChannelMutation {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"kind":"channel","project":self.resolved.project,"actor":self.actor,"change":self.change})
+    }
+    fn result(&self) -> serde_json::Value {
+        serde_json::json!({"id":self.id})
+    }
+    fn restore_result(&mut self, value: serde_json::Value) -> Result<(), Error> {
+        self.id = serde_json::from_value(value["id"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        Ok(())
+    }
+
     fn subject(&self) -> String {
         let reference = if self.id.is_empty() {
             match &self.change {

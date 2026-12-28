@@ -6,7 +6,7 @@ use crate::{
 };
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub enum ArchiveSelection {
     Issues {
         project: Vec<u8>,
@@ -23,6 +23,8 @@ pub struct ArchiveMutation {
     pub selection: ArchiveSelection,
     pub explicit_workflow: Option<PathBuf>,
     pub ids: Vec<String>,
+    /// Relative age supplied by the caller, before conversion to a clock cutoff.
+    pub caller_age: Option<String>,
     year: i32,
     owned_moves: Vec<(String, PathBuf, PathBuf)>,
 }
@@ -33,6 +35,7 @@ impl ArchiveMutation {
             selection,
             explicit_workflow,
             ids: Vec::new(),
+            caller_age: None,
             year: time::OffsetDateTime::now_utc().year(),
             owned_moves: Vec::new(),
         }
@@ -75,6 +78,33 @@ impl ArchiveMutation {
 }
 
 impl Operation for ArchiveMutation {
+    fn intent(&self) -> serde_json::Value {
+        match (&self.selection, &self.caller_age) {
+            (ArchiveSelection::Issues { project, .. }, Some(age)) => {
+                serde_json::json!({"kind":"archive_issues","project":project,"older_than":age})
+            }
+            (
+                ArchiveSelection::Handoffs {
+                    project,
+                    references,
+                    ..
+                },
+                Some(age),
+            ) => {
+                serde_json::json!({"kind":"archive_handoffs","project":project,"references":references,"older_than":age})
+            }
+            _ => serde_json::json!({"kind":"archive","selection":self.selection}),
+        }
+    }
+    fn result(&self) -> serde_json::Value {
+        serde_json::json!({"ids":self.ids})
+    }
+    fn restore_result(&mut self, value: serde_json::Value) -> Result<(), Error> {
+        self.ids = serde_json::from_value(value["ids"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        Ok(())
+    }
+
     fn subject(&self) -> String {
         "bn: archive records".into()
     }
@@ -194,5 +224,33 @@ impl Operation for ArchiveMutation {
         self.ids = ids;
         self.owned_moves = retained;
         Ok(paths)
+    }
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::*;
+    #[test]
+    fn relative_age_identity_survives_clock_progress_but_not_changed_selection() {
+        let mut first = ArchiveMutation::new(
+            ArchiveSelection::Issues {
+                project: b"p".to_vec(),
+                cutoff: 100,
+            },
+            None,
+        );
+        let mut later = ArchiveMutation::new(
+            ArchiveSelection::Issues {
+                project: b"p".to_vec(),
+                cutoff: 200,
+            },
+            None,
+        );
+        assert_ne!(first.intent(), later.intent());
+        first.caller_age = Some("30d".into());
+        later.caller_age = Some("30d".into());
+        assert_eq!(first.intent(), later.intent());
+        later.caller_age = Some("31d".into());
+        assert_ne!(first.intent(), later.intent());
     }
 }

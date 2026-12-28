@@ -133,6 +133,7 @@ pub fn result<T>(r: &Result<T, Error>) -> &'static str {
             Some(GitFailure) => "git_failure",
             Some(GitSignaled) => "signaled",
             Some(GitConflict) => "git_conflict",
+            Some(OperationConflict) => "operation_conflict",
             None => "failure",
         },
     }

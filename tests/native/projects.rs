@@ -37,7 +37,9 @@ fn rejected(s: &Sandbox, request: &Value, text: &str) {
     let before = git(&s.path("home/hub"), &["rev-parse", "HEAD"]);
     let output = invoke(s, request);
     assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
+    if !output.stdout.is_empty() {
+        assert_failure_receipt(&output);
+    }
     assert!(
         String::from_utf8_lossy(&output.stderr).contains(text),
         "{}",
@@ -71,7 +73,7 @@ fn project_apply_cross_process_retry_conflict_and_default_selection_order() {
     assert_eq!(git(&s.path("home/hub"), &["rev-parse", "HEAD"]), head);
     let mut conflict = create;
     conflict["change"]["name"] = "Conflicting reuse".into();
-    rejected(&s, &conflict, "conflicting request");
+    rejected(&s, &conflict, "mismatched intent digest");
     assert_eq!(inspect(&s)["project"], first["project"]);
 }
 #[test]
@@ -202,7 +204,9 @@ fn project_publication_failure_retains_receipt_and_retry_publishes_once() {
     );
     let output = invoke(&s, &create);
     assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
+    if !output.stdout.is_empty() {
+        assert_failure_receipt(&output);
+    }
     assert!(String::from_utf8_lossy(&output.stderr).contains("publication failed"));
     assert_eq!(git(&remote, &["rev-parse", "HEAD"]), before);
     let local = git(&s.path("home/hub"), &["rev-parse", "HEAD"]);
@@ -361,6 +365,71 @@ fn project_contended_publication_reports_rebased_commit_and_invocation_identity(
     );
     let retry = apply(&s, &create);
     assert_eq!(retry["replayed"], true);
-    assert_eq!(retry["commit"], "");
+    assert_eq!(retry["commit"], published);
     assert_eq!(git(&remote, &["rev-parse", "HEAD"]), published);
+}
+
+#[test]
+fn old_project_retry_returns_original_snapshot_after_later_rename() {
+    let s = fixture();
+    let original = request(
+        "old-create",
+        None,
+        json!({"type":"create","name":"Original","repositories":[repo("1","first")]}),
+    );
+    let first = apply(&s, &original);
+    apply(
+        &s,
+        &request(
+            "new-rename",
+            first["project"]["revision"].as_str(),
+            json!({"type":"rename","name":"Renamed"}),
+        ),
+    );
+    let retry = apply(&s, &original);
+    assert_eq!(retry["project"], first["project"]);
+    assert_eq!(retry["commit"], first["commit"]);
+    assert_eq!(inspect(&s)["project"]["name"], "Renamed");
+}
+
+#[test]
+fn fresh_operation_noops_preserve_project_bytes_revision_and_optimistic_edit() {
+    let s = fixture();
+    let created = apply(
+        &s,
+        &request(
+            "create",
+            None,
+            json!({"type":"create","name":"Stable","repositories":[repo("1","first")]}),
+        ),
+    );
+    let revision = created["project"]["revision"].as_str().unwrap();
+    let config = s.path("home/hub/projects/project-stable/beans.toml");
+    let original = fs::read(&config).unwrap();
+    for (id, change) in [
+        ("noop-rename", json!({"type":"rename","name":"Stable"})),
+        (
+            "noop-member",
+            json!({"type":"add_repository","repository":repo("1","first")}),
+        ),
+        (
+            "noop-remove",
+            json!({"type":"remove_repository","repository_id":"99"}),
+        ),
+    ] {
+        let no_op = apply(&s, &request(id, Some(revision), change));
+        assert_eq!(no_op["project"], created["project"]);
+        assert_eq!(fs::read(&config).unwrap(), original);
+        assert_eq!(no_op["replayed"], false);
+    }
+    let renamed = apply(
+        &s,
+        &request(
+            "real-rename",
+            Some(revision),
+            json!({"type":"rename","name":"Changed"}),
+        ),
+    );
+    assert_eq!(renamed["project"]["name"], "Changed");
+    assert_ne!(renamed["project"]["revision"], revision);
 }

@@ -7,7 +7,7 @@ fn denials_precede_private_reads_subscriptions_body_and_writes() {
     let f = Fixture::new();
     let seed = git(&f.root.join("remote.git"), &["rev-parse", "main"]);
     let mut app = f.app();
-    Arc::get_mut(&mut app).unwrap().write_issue = |_, _| {
+    Arc::get_mut(&mut app).unwrap().write_issue = |_, _, _| {
         WRITES.fetch_add(1, Ordering::SeqCst);
         Err(beans::domain::frontmatter::Error::new("recorded".into()))
     };

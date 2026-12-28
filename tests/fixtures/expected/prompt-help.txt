@@ -14,10 +14,11 @@ Commands:
 
 Options:
       --branch <branch>
-      --actor <actor>          audit actor (overrides $BN_ACTOR)
-      --hub <hub>              hub clone directory (overrides $BEANS_HUB)
-      --json[=<json>]          machine-readable JSON output [default: false] [possible values: true, false]
-      --no-fetch[=<no-fetch>]  reads: skip the throttled fetch [default: false] [possible values: true, false]
-      --no-sync[=<no-sync>]    mutations: commit locally without fetching or pushing [default: false] [possible values: true, false]
-      --project <project>      project name (overrides $BEANS_PROJECT and git auto-detection)
-  -h, --help                   Print help
+      --actor <actor>                audit actor (overrides $BN_ACTOR)
+      --hub <hub>                    hub clone directory (overrides $BEANS_HUB)
+      --json[=<json>]                machine-readable JSON output [default: false] [possible values: true, false]
+      --no-fetch[=<no-fetch>]        reads: skip the throttled fetch [default: false] [possible values: true, false]
+      --no-sync[=<no-sync>]          mutations: commit locally without fetching or pushing [default: false] [possible values: true, false]
+      --project <project>            project name (overrides $BEANS_PROJECT and git auto-detection)
+      --operation-id <operation-id>  durable mutation identity; reuse only with the same intent
+  -h, --help                         Print help

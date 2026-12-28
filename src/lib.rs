@@ -27,6 +27,7 @@ pub fn run() -> std::process::ExitCode {
             return std::process::ExitCode::from(code);
         }
     };
+    let json = matches.get_flag("json");
     if !matches
         .subcommand_name()
         .is_some_and(cli::is_binary_identity)
@@ -36,6 +37,18 @@ pub fn run() -> std::process::ExitCode {
     match cli::execute(matches) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
+            if let Some(receipt) = error.receipt() {
+                if json {
+                    println!(
+                        "{}",
+                        error.response().cloned().unwrap_or_else(
+                            || serde_json::json!({"error":error.to_string(),"receipt":receipt})
+                        )
+                    );
+                } else {
+                    gitops::diagnostics::message(format!("bn: receipt {receipt}\n").into_bytes());
+                }
+            }
             gitops::diagnostics::warning(b"bn: ", &error);
             std::process::ExitCode::FAILURE
         }

@@ -836,7 +836,18 @@ fn native_http_git_deadline_hook_failure_and_cli_lock_share_state() {
     );
     assert_eq!(code, 502, "{response}");
     assert_eq!(response["error"]["code"], "git_error");
-    assert!(cli_hub.journal_path().exists());
+    assert!(!cli_hub.journal_path().exists());
+    assert_eq!(response["receipt"]["publication"], "unknown");
+    assert!(response["receipt"]["local_commit"].as_str().is_some());
+    assert!(
+        f.hub
+            .join(".bn-operations")
+            .join(format!(
+                "{}.json",
+                response["receipt"]["operation_id"].as_str().unwrap()
+            ))
+            .is_file()
+    );
     fs::remove_file(reject).unwrap();
     s.app.hub.sync().unwrap();
     assert!(!cli_hub.journal_path().exists());
@@ -917,4 +928,154 @@ fn real_cli_and_http_writers_wait_then_preserve_both_notes() {
         git(&f.hub, &["rev-list", "--count", "origin/main..HEAD"]),
         "0"
     );
+}
+
+#[test]
+fn http_operation_id_returns_saved_result_and_rejects_changed_intent() {
+    let f = Fixture::new();
+    let s = Server::new(&f);
+    let body = json!({"operation_id":"http-once","title":"Once through HTTP","type":"task"});
+    let (code, first) = s.json("POST", "/api/projects/p/issues", body.clone());
+    assert_eq!(code, 201, "{first}");
+    assert_eq!(first["receipt"]["operation_id"], "http-once");
+    assert_eq!(first["receipt"]["publication"], "published");
+    let (code, second) = s.json("POST", "/api/projects/p/issues", body);
+    assert_eq!(code, 201, "{second}");
+    assert_eq!(first["id"], second["id"]);
+    assert_eq!(first["commit"], second["commit"]);
+    let cli_retry = f.cli(&[
+        "--actor",
+        "HTTP Tester",
+        "--operation-id",
+        "http-once",
+        "create",
+        "Once through HTTP",
+        "--type",
+        "task",
+    ]);
+    assert_eq!(cli_retry["id"], first["id"]);
+    assert_eq!(cli_retry["commit"], first["commit"]);
+    let (code, omitted) = s.json(
+        "POST",
+        "/api/projects/p/issues",
+        json!({"operation_id":"http-once","title":"Once through HTTP"}),
+    );
+    assert_eq!(code, 201, "{omitted}");
+    let cli_create = f.cli(&[
+        "--actor",
+        "HTTP Tester",
+        "--operation-id",
+        "cli-bug",
+        "create",
+        "CLI bug",
+        "--type",
+        "bug",
+    ]);
+    let (code, http_retry) = s.json(
+        "POST",
+        "/api/projects/p/issues",
+        json!({"operation_id":"cli-bug","title":"CLI bug","type":"bug"}),
+    );
+    assert_eq!(code, 201, "{http_retry}");
+    assert_eq!(cli_create["id"], http_retry["id"]);
+    let (code, changed) = s.json(
+        "POST",
+        "/api/projects/p/issues",
+        json!({"operation_id":"http-once","title":"Different intent"}),
+    );
+    assert_eq!(code, 409, "{changed}");
+    assert!(
+        changed["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("intent digest")
+    );
+    assert!(changed["receipt"].is_object());
+}
+
+#[test]
+fn http_retry_restores_original_scope_and_path_after_issue_deletion() {
+    let f = Fixture::new();
+    let s = Server::new(&f);
+    let create = json!({"operation_id":"deleted-create","title":"Delete after publication"});
+    let (code, created) = s.json("POST", "/api/projects/p/issues", create.clone());
+    assert_eq!(code, 201);
+    let id = created["id"].as_str().unwrap();
+    let route = format!("/api/issues/{id}/notes");
+    let note = json!({"operation_id":"deleted-note","text":"Published once"});
+    let (code, first) = s.json("POST", &route, note.clone());
+    assert_eq!(code, 200);
+    f.cli(&["--actor", "HTTP Tester", "delete", id, "--force"]);
+    s.app.refresh().unwrap();
+    let (code, retry) = s.json("POST", &route, note);
+    assert_eq!(code, 200, "{retry}");
+    assert_eq!(retry["commit"], first["commit"]);
+    assert_eq!(retry["path"], first["path"]);
+    let (code, retry) = s.json("POST", "/api/projects/p/issues", create);
+    assert_eq!(code, 201);
+    assert_eq!(retry["path"], created["path"]);
+    assert_eq!(retry["id"], created["id"]);
+    let (code, _) = s.json(
+        "POST",
+        &route,
+        json!({"operation_id":"deleted-note","text":"Changed"}),
+    );
+    assert_eq!(code, 409);
+    assert_eq!(s.request("GET", &format!("/api/issues/{id}"), "").0, 404);
+}
+
+#[test]
+fn http_publication_failure_receipt_retries_the_same_created_issue() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let s = Server::new(&f);
+    let hook = f.hub.join(".git/hooks/pre-push");
+    fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    let input = json!({"operation_id":"http-retained","title":"Retained HTTP create"});
+    let (code, first) = s.json("POST", "/api/projects/p/issues", input.clone());
+    assert_eq!(code, 502, "{first}");
+    assert_eq!(first["receipt"]["publication"], "unknown");
+    assert!(first["receipt"]["local_commit"].is_string());
+    fs::remove_file(hook).unwrap();
+    let (code, retry) = s.json("POST", "/api/projects/p/issues", input);
+    assert_eq!(code, 201, "{retry}");
+    assert_eq!(retry["id"], first["receipt"]["result"]["id"]);
+    assert_eq!(retry["commit"], first["receipt"]["local_commit"]);
+}
+
+#[test]
+fn stale_http_clone_fetches_saved_scope_before_returning_missing_issue() {
+    let mut f = Fixture::new();
+    let stale = f.root.join("stale");
+    git(
+        &f.root,
+        &[
+            "clone",
+            f.root.join("remote.git").to_str().unwrap(),
+            stale.to_str().unwrap(),
+        ],
+    );
+    let before = git(&stale, &["rev-parse", "HEAD"]);
+    let a = Server::new(&f);
+    let (code, created) = a.json(
+        "POST",
+        "/api/projects/p/issues",
+        json!({"title":"Remote deleted target"}),
+    );
+    assert_eq!(code, 201);
+    let id = created["id"].as_str().unwrap();
+    let route = format!("/api/issues/{id}/notes");
+    let input = json!({"operation_id":"remote-note","text":"Remote saved event"});
+    let (code, original) = a.json("POST", &route, input.clone());
+    assert_eq!(code, 200);
+    f.cli(&["--actor", "HTTP Tester", "delete", id, "--force"]);
+    f.hub = stale;
+    let b = Server::new(&f);
+    assert_eq!(git(&f.hub, &["rev-parse", "HEAD"]), before);
+    let (code, retry) = b.json("POST", &route, input);
+    assert_eq!(code, 200, "{retry}");
+    assert_eq!(retry["commit"], original["commit"]);
+    assert_eq!(retry["path"], original["path"]);
+    assert_eq!(b.request("GET", &format!("/api/issues/{id}"), "").0, 404);
 }

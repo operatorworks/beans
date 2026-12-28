@@ -121,12 +121,17 @@ pub(super) fn mutation_output(
 ) -> Result<(), Error> {
     if json {
         output(
-            &serde_json::json!({"id":id,"key":id,"sha":result.sha,"commit":result.sha,"pushed":result.pushed,"message":result.message}),
+            &serde_json::json!({"id":id,"key":id,"sha":result.sha,"commit":result.sha,"receipt":result.receipt,"pushed":result.pushed,"message":result.message}),
         )
     } else {
         println!("{id}");
+        if let Some(receipt) = &result.receipt {
+            crate::gitops::diagnostics::message(
+                format!("bn: receipt {}\n", serde_json::to_string(receipt).unwrap()).into_bytes(),
+            );
+        }
         if !result.message.is_empty() {
-            eprintln!("bn: {}", result.message);
+            crate::gitops::diagnostics::message(format!("bn: {}\n", result.message).into_bytes());
         }
         Ok(())
     }
@@ -233,20 +238,11 @@ pub fn execute(root: &ArgMatches, hub: &Hub, actor: &str) -> Result<(), Error> {
         if name == "dep" {
             ids = vec![value(m.subcommand().unwrap().1, "child")];
         }
-        let mut before_ready = if name == "close" && flag(m, "suggest-next") {
-            Index::load_snapshot(
-                &hub.dir,
-                LoadOptions {
-                    explicit_workflow: explicit.clone(),
-                },
-            )?
-            .ready(&resolved.project, false)
-            .iter()
-            .filter_map(|n| n.graph.id.clone())
-            .collect::<std::collections::HashSet<_>>()
-        } else {
-            Default::default()
-        };
+        if hub.operation_id.is_some() && ids.len() > 1 {
+            return Err(Error::new(
+                "--operation-id requires one mutation target per invocation".into(),
+            ));
+        }
         for id in ids {
             let change = match name {
                 "create" => IssueChange::Create {
@@ -294,34 +290,23 @@ pub fn execute(root: &ArgMatches, hub: &Hub, actor: &str) -> Result<(), Error> {
                 unlabels: values(m, "unlabel"),
                 url: optional(m, "url"),
             };
+            op.suggest_next = name == "close" && flag(m, "suggest-next");
             let result = hub.mutate(&mut op)?;
             if name == "close" && flag(m, "suggest-next") {
-                let ix = Index::load_snapshot(
-                    &hub.dir,
-                    LoadOptions {
-                        explicit_workflow: explicit.clone(),
-                    },
-                )?;
-                let ready = ix.ready(&op.resolved.project, false);
-                let next: Vec<_> = ready
-                    .iter()
-                    .copied()
-                    .filter(|n| {
-                        !n.graph
-                            .id
-                            .as_ref()
-                            .is_some_and(|id| before_ready.contains(id))
-                    })
-                    .collect();
                 if json {
                     output(
-                        &serde_json::json!({"id":op.id,"commit":result.sha,"sha":result.sha,"pushed":result.pushed,"message":result.message,"next_ready":next.iter().map(|n|note_json(n)).collect::<Vec<_>>()}),
+                        &serde_json::json!({"id":op.id,"commit":result.sha,"sha":result.sha,"receipt":result.receipt,"pushed":result.pushed,"message":result.message,"next_ready":op.next_ready}),
                     )?;
                 } else {
                     mutation_output(&op.id, result, false)?;
-                    print_notes(next, false)?;
+                    for note in &op.next_ready {
+                        println!(
+                            "{}\t{}",
+                            note["id"].as_str().unwrap_or_default(),
+                            note["title"].as_str().unwrap_or_default()
+                        );
+                    }
                 }
-                before_ready.extend(ready.into_iter().filter_map(|n| n.graph.id.clone()));
             } else {
                 mutation_output(&op.id, result, json)?;
             }

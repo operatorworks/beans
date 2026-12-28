@@ -18,5 +18,6 @@ Options:
   -p, --priority <priority>            only this priority
       --project <project>              project name (overrides $BEANS_PROJECT and git auto-detection)
       --query <query>                  text query
+      --operation-id <operation-id>    durable mutation identity; reuse only with the same intent
       --terminal[=<terminal>]          include terminal prompts [default: false] [possible values: true, false]
   -h, --help                           Print help

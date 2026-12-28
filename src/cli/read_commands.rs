@@ -297,6 +297,7 @@ pub fn execute(
                     .filter(|v| !v.is_empty())
                     .map(Into::into),
             );
+            op.caller_age = Some(value(m, "older-than"));
             if flag(m, "dry-run") {
                 return print_notes(op.select(ix)?, json);
             }

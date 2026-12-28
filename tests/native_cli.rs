@@ -152,6 +152,9 @@ impl Append {
     }
 }
 impl Operation for Append {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         "bn: note same subject".into()
     }
@@ -242,7 +245,7 @@ fn hand_edits_offline_no_sync_and_owned_temps_are_preserved_or_recovered() {
         .unwrap();
     let out = hub.mutate(&mut Append::new("offline note")).unwrap_err();
     assert!(out.to_string().contains("committed locally"));
-    assert!(hub.state_path().join("op-journal.json").exists());
+    assert!(!hub.state_path().join("op-journal.json").exists());
     hub.git(&["remote", "set-url", "origin", remote.to_str().unwrap()])
         .unwrap();
     hub.sync().unwrap();
@@ -282,11 +285,29 @@ fn partial_apply_stage_and_commit_errors_keep_recovery_and_sync_recovers() {
         let _ = fs::remove_file(hub.dir.join(".git/hooks/pre-commit"));
         hub.sync().unwrap();
         assert!(!hub.state_path().join("op-journal.json").exists());
+        let expected = if failure == "commit" {
+            op.subject()
+        } else {
+            "bn: recovered partial operation".into()
+        };
         assert!(
             hub.git(&["log", "--format=%s"])
                 .unwrap()
-                .contains("bn: recovered partial operation")
+                .contains(&expected)
         );
+        let operation_id = result.as_ref().unwrap_err().receipt().unwrap()["operation_id"]
+            .as_str()
+            .unwrap();
+        let record: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                hub.dir
+                    .join(".bn-operations")
+                    .join(format!("{operation_id}.json")),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(record["completed"], failure == "commit");
     }
 }
 #[test]
@@ -401,7 +422,7 @@ fn conflict_preserves_unowned_history_even_with_matching_subject() {
     );
     assert!(!hub.dir.join(".git/rebase-merge").exists());
     assert_eq!(op.calls, 1);
-    assert!(hub.state_path().join("op-journal.json").exists());
+    assert!(!hub.state_path().join("op-journal.json").exists());
 }
 #[test]
 fn repeated_races_exhaust_three_pushes_and_preserve_last_commit() {
@@ -419,7 +440,7 @@ fn repeated_races_exhaust_three_pushes_and_preserve_last_commit() {
             .unwrap()
             .contains("retained note")
     );
-    assert!(hub.state_path().join("op-journal.json").exists());
+    assert!(!hub.state_path().join("op-journal.json").exists());
 }
 #[test]
 fn sync_conflict_aborts_without_discarding_local_commit() {
@@ -537,7 +558,10 @@ fn stranded_previous_nonce_never_authorizes_discard_in_new_invocation() {
     race_hook(&s, &hub, &competitor, true, false);
     // Apply is unchanged: the only local commit is an old, genuine bn operation.
     assert!(hub.mutate(&mut Append::new("previous invocation")).is_err());
-    assert_eq!(hub.git(&["rev-parse", "HEAD"]).unwrap(), previous);
+    assert!(
+        hub.git(&["merge-base", "--is-ancestor", &previous, "HEAD"])
+            .is_ok()
+    );
 }
 #[test]
 fn unchanged_close_update_and_identical_notes_have_distinct_invocation_semantics() {
@@ -554,7 +578,8 @@ fn unchanged_close_update_and_identical_notes_have_distinct_invocation_semantics
     assert_eq!(index.issue_by_id(id.as_bytes()).unwrap().log.len(), 3);
     let head = git(&hub, &["rev-parse", "HEAD"]);
     s.ok(&["update", id, "--title", "Semantic test"]);
-    assert_eq!(git(&hub, &["rev-parse", "HEAD"]), head);
+    assert_authored_unchanged(&hub, &head);
+    let head = git(&hub, &["rev-parse", "HEAD"]);
     for args in [
         vec!["update", id, "--title", ""],
         vec!["update", id, "--priority", "9"],
@@ -565,7 +590,7 @@ fn unchanged_close_update_and_identical_notes_have_distinct_invocation_semantics
     s.ok(&["close", id, "-r", "completed"]);
     let head = git(&hub, &["rev-parse", "HEAD"]);
     s.ok(&["close", id, "-r", "completed"]);
-    assert_eq!(git(&hub, &["rev-parse", "HEAD"]), head);
+    assert_authored_unchanged(&hub, &head);
 }
 #[test]
 fn native_branch_discovery_config_unknowns_and_overrides_survive_init() {
@@ -687,7 +712,7 @@ fn next_idempotent_mutation_pushes_stranded_commits_with_no_new_log() {
             .unwrap()
             .pushed
     );
-    assert_eq!(hub.git(&["rev-parse", "HEAD"]).unwrap(), before);
+    assert_authored_unchanged(&hub.dir, &before);
     assert_eq!(
         hub.git(&["rev-list", "--count", "origin/main..HEAD"])
             .unwrap(),
@@ -822,6 +847,9 @@ struct IdenticalNoteRace {
     fired: bool,
 }
 impl Operation for IdenticalNoteRace {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         self.primary.subject()
     }
@@ -1113,6 +1141,9 @@ struct UnrelatedNativeRace {
     survived: Vec<bool>,
 }
 impl Operation for UnrelatedNativeRace {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"test_operation":self.subject()})
+    }
     fn subject(&self) -> String {
         self.primary.subject()
     }
@@ -1208,3 +1239,29 @@ mod review_regressions;
 mod safety;
 #[path = "native/upgrade.rs"]
 mod upgrade;
+
+#[path = "native/operation_receipts.rs"]
+mod operation_receipts;
+
+// Successful no-ops now commit durable receipts while retaining authored bytes.
+fn assert_authored_unchanged(hub: &Path, before: &str) {
+    assert_eq!(
+        git(
+            hub,
+            &[
+                "diff",
+                before,
+                "HEAD",
+                "--",
+                ".",
+                ":(exclude).bn-operations"
+            ]
+        ),
+        ""
+    );
+}
+fn assert_failure_receipt(output: &Output) {
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(value["error"].is_string(), "{value}");
+    assert!(value["receipt"].is_object(), "{value}");
+}

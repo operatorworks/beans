@@ -42,7 +42,7 @@ fn directory_filenames(path: &Path) -> Result<Vec<OsString>, Error> {
         })
         .collect()
 }
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct RequestEdit {
     pub title: Option<String>,
     pub status: Option<String>,
@@ -55,7 +55,7 @@ pub struct RequestEdit {
     pub unlink: bool,
     pub force: bool,
 }
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct PromptEdit {
     pub title: Option<String>,
     pub status: Option<String>,
@@ -71,7 +71,7 @@ pub struct PromptEdit {
     pub unlink: bool,
     pub force: bool,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub enum RecordChange {
     RequestCreate(RequestEdit),
     RequestUpdate(RequestEdit),
@@ -179,6 +179,18 @@ impl RecordMutation {
     }
 }
 impl Operation for RecordMutation {
+    fn intent(&self) -> serde_json::Value {
+        serde_json::json!({"kind":"record","project":self.resolved.project,"reference":self.reference,"change":self.change,"actor":self.log.actor})
+    }
+    fn result(&self) -> serde_json::Value {
+        serde_json::json!({"id":self.id})
+    }
+    fn restore_result(&mut self, value: serde_json::Value) -> Result<(), Error> {
+        self.id = serde_json::from_value(value["id"].clone())
+            .map_err(|e| Error::new(format!("invalid saved operation output: {e}")))?;
+        Ok(())
+    }
+
     fn subject(&self) -> String {
         format!(
             "bn: record {}",

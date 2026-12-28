@@ -147,7 +147,9 @@ fn native_prompt_operations_are_lossless_audited_and_replay_safe() {
         "editor".into(),
         None,
     );
-    assert!(hub.mutate(&mut noop).unwrap().sha.is_empty());
+    let before = hub.git(&["rev-parse", "HEAD"]).unwrap();
+    assert!(!hub.mutate(&mut noop).unwrap().sha.is_empty());
+    assert_authored_unchanged(&hub.dir, &before);
 
     let claim = beans::ops::PromptEdit {
         claim: true,
@@ -168,7 +170,9 @@ fn native_prompt_operations_are_lossless_audited_and_replay_safe() {
         "worker-a".into(),
         None,
     );
-    assert!(hub.mutate(&mut replayed_claim).unwrap().sha.is_empty());
+    let before = hub.git(&["rev-parse", "HEAD"]).unwrap();
+    assert!(!hub.mutate(&mut replayed_claim).unwrap().sha.is_empty());
+    assert_authored_unchanged(&hub.dir, &before);
     let mut competing_claim = beans::ops::RecordMutation::new(
         resolved.clone(),
         created.id.clone(),
