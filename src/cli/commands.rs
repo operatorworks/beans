@@ -84,6 +84,8 @@ pub fn command() -> Command {
             .num_args(1)
             .help("durable mutation identity; reuse only with the same intent"),
     )
+    .subcommand(Command::new("capabilities").about("Report supported commands and embedded UI"))
+    .subcommand(Command::new("version").about("Report binary version and embedded UI"))
     .subcommands(super::schema::commands())
 }
 pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
@@ -103,6 +105,29 @@ pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
     }
     // These commands need no hub.
     match name {
+        name if super::is_binary_identity(name) => {
+            let version = env!("BN_VERSION");
+            let kind = env!("BN_UI_KIND");
+            if name == "capabilities" {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "version": version,
+                        "ui_kind": kind,
+                        "commands": super::manual::paths(),
+                        "output_contracts": ["legacy"],
+                    })
+                );
+            } else if m.get_flag("json") {
+                println!(
+                    "{}",
+                    serde_json::json!({"version": version, "ui_kind": kind})
+                );
+            } else {
+                println!("bn {version} (UI: {kind})");
+            }
+            return Ok(());
+        }
         "prime" => {
             print!("{}", include_str!("../../docs/prime.md"));
             return Ok(());
