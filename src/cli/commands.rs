@@ -77,7 +77,9 @@ pub fn command() -> Command {
             .help("project name (overrides $BEANS_PROJECT and git auto-detection)")
             .num_args(1),
     );
-    root.subcommands(super::schema::commands())
+    root.subcommand(Command::new("capabilities").about("Report supported commands and embedded UI"))
+        .subcommand(Command::new("version").about("Report binary version and embedded UI"))
+        .subcommands(super::schema::commands())
 }
 pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
     let (name, sub) = m.subcommand().unwrap();
@@ -96,6 +98,29 @@ pub fn execute(m: clap::ArgMatches) -> Result<(), Error> {
     }
     // These commands need no hub.
     match name {
+        name if super::is_binary_identity(name) => {
+            let version = env!("BN_VERSION");
+            let kind = env!("BN_UI_KIND");
+            if name == "capabilities" {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "version": version,
+                        "ui_kind": kind,
+                        "commands": super::manual::paths(),
+                        "output_contracts": ["legacy"],
+                    })
+                );
+            } else if m.get_flag("json") {
+                println!(
+                    "{}",
+                    serde_json::json!({"version": version, "ui_kind": kind})
+                );
+            } else {
+                println!("bn {version} (UI: {kind})");
+            }
+            return Ok(());
+        }
         "prime" => {
             print!("{}", include_str!("../../docs/prime.md"));
             return Ok(());
