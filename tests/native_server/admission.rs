@@ -52,7 +52,7 @@ fn denials_precede_private_reads_subscriptions_body_and_writes() {
             format!(
                 "{h}Sec-Fetch-Site: none\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n"
             ),
-            200,
+            ui_entry_status(),
         ),
         (
             "/",
@@ -85,7 +85,7 @@ fn denials_precede_private_reads_subscriptions_body_and_writes() {
         ("/%61pi/events", "GET", format!("{h}{t}"), 400),
         ("/api%2Fevents", "GET", format!("{h}{t}"), 400),
         ("/api/%2e%2e/issues", "GET", format!("{h}{t}"), 400),
-        ("/apifoo", "GET", h.clone(), 200),
+        ("/apifoo", "GET", h.clone(), ui_entry_status()),
         (
             "/issues/test",
             "GET",

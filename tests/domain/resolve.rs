@@ -1,6 +1,8 @@
 use beans::{
     domain::frontmatter::Error,
-    vault::{GitCapture, GitResolver, ResolveOptions, Resolved, project_dirs, resolve},
+    vault::{
+        GitCapture, GitResolver, ProjectSource, ResolveOptions, Resolved, project_dirs, resolve,
+    },
 };
 use serde_json::Value;
 use std::{
@@ -286,6 +288,7 @@ fn resolve_basename_match_original() {
     hub.add("exa", "remotes=['https://github.com/o/exa']");
     let res = hub.resolve("", false, false).unwrap();
     assert_eq!(res.project, b"exa");
+    assert_eq!(res.project_source, ProjectSource::Basename);
     assert!(!res.created);
     assert_eq!(res.repo_head, b"0123456");
     assert_eq!(res.repo_branch, b"feature/x");
@@ -295,7 +298,9 @@ fn resolve_basename_match_original() {
 fn resolve_remote_fallback_original() {
     let hub = OriginalHub::new();
     hub.add("renamed", "remotes=['https://github.com/o/exa']");
-    assert_eq!(hub.resolve("", false, false).unwrap().project, b"renamed");
+    let res = hub.resolve("", false, false).unwrap();
+    assert_eq!(res.project, b"renamed");
+    assert_eq!(res.project_source, ProjectSource::Remote);
 }
 #[test]
 fn resolve_collision_errors_original() {
@@ -316,7 +321,9 @@ fn resolve_outside_git_original() {
         hub.resolve("", false, false).unwrap_err().to_string(),
         beans::vault::OUTSIDE_REPO
     );
-    assert!(hub.resolve("", false, true).unwrap().project.is_empty());
+    let res = hub.resolve("", false, true).unwrap();
+    assert!(res.project.is_empty());
+    assert_eq!(res.project_source, ProjectSource::HubWide);
 }
 #[test]
 fn resolve_overrides_original() {
@@ -345,6 +352,7 @@ fn resolve_auto_create_on_write_not_read_original() {
     let read = hub.resolve("", false, false).unwrap();
     assert!(!read.created);
     assert_eq!(read.project, b"my-repo");
+    assert_eq!(read.project_source, ProjectSource::Candidate);
     assert_eq!(read.notice, "project my-repo has no issues yet");
     assert!(!hub.hub.join("projects/my-repo").exists());
     let write = hub.resolve("", true, false).unwrap();

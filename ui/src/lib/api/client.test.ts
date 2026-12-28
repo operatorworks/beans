@@ -4,7 +4,8 @@ import { ApiClient, ApiError } from './client'
 
 describe('ApiClient', () => {
   it('uses /api as the default base URL', async () => {
-    const fetcher = mockFetch({ status: 'ok', hub: '/hub', project: 'beans', ahead: 0, behind: 0 })
+    const fetcher = mockFetch({ status: 'ok', hub: '/hub', project: 'beans', project_source: 'flag',
+      version: 'dev', ui_kind: 'full', ahead: 0, behind: 0 })
     const client = new ApiClient({ token: () => "test-token", fetch: fetcher })
 
     await client.health()

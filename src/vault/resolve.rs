@@ -14,8 +14,21 @@ use std::{
 };
 pub const OUTSIDE_REPO: &str =
     "not inside a git repository; pass --project <name> or run inside the project's repository";
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectSource {
+    #[default]
+    HubWide,
+    Flag,
+    Environment,
+    Basename,
+    Remote,
+    Candidate,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Resolved {
+    pub project_source: ProjectSource,
     pub hub_dir: PathBuf,
     pub project: Vec<u8>,
     pub project_dir: PathBuf,
@@ -123,7 +136,7 @@ pub fn resolve(hub: &Path, opts: ResolveOptions<'_>) -> Result<Resolved, Error> 
         }
     }
     let mut name = text(opts.flag_project).trimmed().as_bytes().to_vec();
-    if name.is_empty() {
+    let explicit_source = if name.is_empty() {
         let value = opts.env.map_or_else(
             || {
                 std::env::var_os("BEANS_PROJECT")
@@ -134,7 +147,10 @@ pub fn resolve(hub: &Path, opts: ResolveOptions<'_>) -> Result<Resolved, Error> 
             |env| env("BEANS_PROJECT"),
         );
         name = text(&value).trimmed().as_bytes().to_vec();
-    }
+        ProjectSource::Environment
+    } else {
+        ProjectSource::Flag
+    };
     if !name.is_empty() {
         if !valid_project_name(&name) {
             return Err(Error::new(format!(
@@ -152,6 +168,7 @@ pub fn resolve(hub: &Path, opts: ResolveOptions<'_>) -> Result<Resolved, Error> 
             }
             res.created = true;
         }
+        res.project_source = explicit_source;
         res.project = name;
         return Ok(res);
     }
@@ -188,6 +205,7 @@ pub fn resolve(hub: &Path, opts: ResolveOptions<'_>) -> Result<Resolved, Error> 
             )));
         }
         res.project_dir = project_path(hub, &candidate);
+        res.project_source = ProjectSource::Basename;
         res.project = candidate;
         return Ok(res);
     }
@@ -211,11 +229,13 @@ pub fn resolve(hub: &Path, opts: ResolveOptions<'_>) -> Result<Resolved, Error> 
             )));
         }
         if let Some(name) = found.pop() {
+            res.project_source = ProjectSource::Remote;
             res.project_dir = project_path(hub, &name);
             res.project = name;
             return Ok(res);
         }
     }
+    res.project_source = ProjectSource::Candidate;
     res.project_dir = project_path(hub, &candidate);
     res.project = candidate;
     if opts.write {
